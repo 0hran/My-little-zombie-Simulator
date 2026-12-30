@@ -16,6 +16,7 @@ There is no build step. Opening `index.html` directly from disk does not work, b
 - **Real:** the relief, from EU-DEM (25 m), kept on a 40 m grid. Small steep features come out lower: the Castle hill reaches about 75 m instead of 92 m.
 - **Food shops** are located from OpenStreetMap directly (Overpass). How much each holds is a guess by type of shop.
 - **Estimated:** flats per building. OpenStreetMap has no list of flats, so they come from footprint × floors ÷ 62 m². Of about 267,000 flats, 110,000 are in buildings tagged as housing; the rest are in untagged buildings that look like housing. With 72% of them lived in, that gives about 373,000 residents, slightly more than the real city has.
+- **Estimates:** berths in the ports, boats that can leave, places and timetables of the ferries, the rescue itself. Ports and beaches are real places; sea routes only avoid the land and are not charts.
 - **Typical values, not counts:** lanes, road capacity and speed by type of road, car ownership, trains per hour and places per train.
 - **Invented:** people, their routines and choices, and all infection rates.
 
@@ -56,7 +57,7 @@ Nothing is scripted after the first person gets the virus. The outcome comes fro
 - **Knowing:** a person either knows about zombies or does not. Those who don't know go closer to look, staying about 10 m away, until they understand. Those who know run (92% by default, less for fighters).
 - **Homes:** every resident and hotel guest has a home in the city; commuters and visitors live outside it. Hiding at home is by far the most common reaction.
 - **Alarm:** after a set number of bites (300 by default) the whole city hears within about 45 minutes. A share of households (20% by default) then decides to leave; most others go home and stay there. People from outside try to get out.
-- **Leaving:** people pack, collect the family and go by car, by train or on foot. The bitten do the same, and some get out.
+- **Leaving:** people pack, collect the family and go by car, by train, by boat or on foot. The bitten do the same, and some get out.
 - **Cars:** each stretch of road holds a limited number of cars and lets a limited number through, so queues grow and spread backwards. Drivers avoid jams they know of, updated every five minutes. After half an hour without moving some walk on, and the car left behind narrows the road. Zombies break into cars that are stuck.
 - **Crashes:** a car driving among zombies can crash. Its occupants get out and the car stays across the road, blocking other cars (both ways on a narrow road). Drivers behind turn round, take another road or walk.
 - **Trains** leave the real stations with a fixed number of free places. Crowds on the platform are loud. Trains stop calling when zombies reach the station.
@@ -73,8 +74,11 @@ Nothing is scripted after the first person gets the virus. The outcome comes fro
 - **Hills as refuges:** zombies with nothing to hunt avoid climbing (assumption, `climb` in `js/sim.js`); a sound draws them up all the same. People caught away from home can choose a hill within 3 km, at least 40 m above them, and shelter in a building there. Slopes do not affect cars, sound or long sight lines.
 - **Soldiers:** 2,000 ("Set up"), from half an hour after the 10,000 infected, in teams of six by truck. Every ten minutes the squares of 192 m where at least 20 zombies are (scaled) count as contaminated, and the teams block the first streets on every way out, up to 300 m further. They repair, shoot what comes to the barricade, and move outwards when a street is overrun.
 - **Trams and trains:** lines 1, 2, 3 and B, the coast line, the Paillon line and the narrow-gauge line follow their real tracks and stops, tunnels included. People walk to the stop, wait, change lines. When a passenger turns, nobody can leave before the next stop: the zombie bites those within reach, then everybody comes out there at once. For half an hour nothing else stops at that stop. People running for their life, bitten or not, jump on whatever stands at a stop. Trams stop for good at 10,000 infected (scaled). A train that leaves the city with a zombie on board is stopped and blocks its line.
+- **Boats:** by day a ferry an hour each way links Cannes, Antibes, Nice, Monaco and Menton. The ports are gathering places for people who flee; yachts and small boats (about 8 people each) leave until none is left, for the next region or another port. A passenger who turns on board infects others and the boat brings them to the next region. Boats go on after the roads are closed, until stopped in "Countermeasures".
+- **Rescue from the beaches:** 3 days after the first zombie (`rescue`), or by order, large ships anchor off the beaches and soldiers lay pontoons. From 7:00 to 21:00 small boats carry people out. Households decide to go by trust, distance and hunger; below 40 of 100 in trust they stay at home. The crowds are loud and draw zombies.
+- **Under water:** with `swim` on ("The virus", off by default) zombies cross the closed Var bridges, reach the Lérins Islands and walk between coastal regions along the sea bed.
 - **Strains:** half of the bitten die for good and never rise ("Set up"). Each infected carries its own chance to kill, passed on with the bite, slightly changed (`mutation`). Strains that kill most victims leave few zombies to spread them, so the average falls by itself.
-- **Roads out of the city:** once 10,000 people are infected ("Set up"; scaled to the share simulated), or by order, the army closes every road and path out of Nice: the Var bridges, the A8, the road to the Mercantour, the ways to Villefranche and all the others. Trains are then the only way out. The barricades on land are held by soldiers and can fall; the Var bridges are sealed for good.
+- **Roads out of the city:** once 10,000 people are infected ("Set up"; scaled to the share simulated), or by order, the army closes every road and path out of Nice: the Var bridges, the A8, the road to the Mercantour, the ways to Villefranche and all the others. Trains and boats are then the only ways out. The barricades on land are held by soldiers and can fall; the Var bridges are sealed for good.
 - **Bravery** (0–100): from the second day, brave people at home may join the militia and man barricades nearby; brave people caught outside may also fight or block a street. The others stay hidden. The average is in "Set up".
 - **Lying down:** after 3 days ("Set up") zombies in the street lie down and stay still until a person comes close.
 - **Staying in:** people who turn inside a building stay in it unless a loud noise reaches them from outside. Both options save computing and can be switched off.
@@ -108,6 +112,9 @@ All rates are in `js/sim.js` and `js/traffic.js`.
 | `js/worker.js`, `js/host.js`, `js/link.js` | the engine on a core of its own, and what passes between it and the page. Without workers (or with `#one-core` in the address) it runs inside the page |
 | `tools/fetch_map.py`, `tools/fetch_shops.py`, `tools/build_map.py` | download the map and build a file in `data/`; for the other regions add `cannes`, `grasse` or `menton` as last argument (`tools/regions.py`) |
 | `js/transit.js` | trams and trains |
+| `js/boats.js` | ferries, yachts, the rescue from the beaches, zombies under water |
+| `js/ports.js` | ports, sea routes and beaches, made by `tools/build_ports.py` |
+| `tests/boats.js` | checks for the boats |
 | `tools/fetch_lines.py`, `tools/build_lines.py` | add the tram and train lines to `data/nice.json` |
 | `tools/build_relief.py` | add the ground heights to `data/nice.json` |
 | `js/army.js` | soldiers: contaminated areas, their perimeter, who goes where |

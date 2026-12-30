@@ -262,6 +262,14 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
     const wheel = (x, z) => box(.24, .62, .62, x, .31, z), carG = this.merge([[box(1.75, .62, 4.1, 0, .72, 0), 0xffffff], [box(1.5, .55, 2.1, 0, 1.28, -.2), 0x2c3440], [box(1.42, .06, 1.9, 0, 1.58, -.2), 0xffffff], [wheel(-.8, 1.3), 0x1c1a20], [wheel(.8, 1.3), 0x1c1a20], [wheel(-.8, -1.3), 0x1c1a20], [wheel(.8, -1.3), 0x1c1a20]]);
     this.cars = inst(carG, 4000); this.cars.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(12000), 3);
     this.train = inst(this.merge([[box(2.8, 2.7, 17.4, 0, 2.1, 0), 0xe9e6e2], [box(2.84, .9, 16.4, 0, 2.5, 0), 0x27303c], [box(2.86, .5, 17.4, 0, 1.1, 0), 0x2f6fb0], [box(2.2, .7, 15, 0, .5, 0), 0x2a272e]]), 96);
+    const white = 0xf3f1ec, glass = 0x26323d, hull = (w, h, l, c) => { const s = new THREE.Shape([[-w / 2, -l / 2], [w / 2, -l / 2], [w / 2, l * .2], [0, l / 2], [-w / 2, l * .2]].map(p => new THREE.Vector2(...p))), g = new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false }); g.rotateX(-Math.PI / 2); g.rotateY(Math.PI); g.deleteAttribute('uv'); return [g, c]; };
+    this.boats = [0, 0,
+      inst(this.merge([hull(14, 5, 72, white), [box(13.2, 3, 48, 0, 6.4, -6), white], [box(13.4, 1.2, 46, 0, 6.8, -6), glass], [box(11, 3, 32, 0, 9.4, -8), white], [box(11.2, 1.2, 30, 0, 9.8, -8), glass], [box(12, 2.6, 6, 0, 9.4, 14), 0x2f6fb0], [box(3, 5, 5, 0, 13, -16), 0x2f6fb0]]), 40),
+      inst(this.merge([hull(4, 1.8, 14, white), [box(3, 1.2, 6, 0, 2.4, -1), glass], [box(2.8, .3, 5.4, 0, 3.15, -1.2), white], [box(3, .15, 2.6, 0, 1.85, -5.2), 0xb98a58]]), 500),
+      inst(this.merge([hull(6, 2, 20, 0xe8762c), [box(4, 2.4, 5, 0, 3.2, 3), white], [box(4.1, .9, 4, 0, 3.6, 3.2), glass]]), 60)];
+    for (const m of this.boats) if (m) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(1500).fill(1), 3);
+    this.rescue = new THREE.Group(); this.scene.add(this.rescue); this.big = this.merge([hull(26, 11, 180, 0x9aa4ad), [box(22, 9, 50, 0, 15, -40), 0xc3cad0], [box(22.3, 2, 48, 0, 17, -40), glass], [box(8, 9, 8, 0, 23, -44), 0xc3cad0], [box(20, .4, 70, 0, 11.2, 25), 0x6d757c]]);
+    this.jetty = this.merge([[box(8, .8, 7.6, 0, .5, 0), 0xd9c27a], [box(.3, 1, 7.6, -3.8, 1.2, 0), 0xe8762c], [box(.3, 1, 7.6, 3.8, 1.2, 0), 0xe8762c]]);
     this.trams = inst(this.merge([[box(2.65, 2.5, 8.5, 0, 1.85, 0), 0xf1efec], [box(2.69, 1.15, 7.6, 0, 2.05, 0), 0x232b35], [box(2.3, .25, 7, 0, 3.2, 0), 0xb9bcc2], [box(2.68, .3, 8.5, 0, .75, 0), 0xc3d3dc]]), 200);
     for (const [m, n] of [[this.train, 96], [this.trams, 200]]) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3 * n).fill(1), 3);
     const fan = new THREE.CircleGeometry(1, 24, -1.137, 2.274); fan.rotateX(-Math.PI / 2);      // 130 degrees, facing east
@@ -348,13 +356,13 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
     const tg = this.ctl.target; this.sun.target.position.copy(tg); this.sun.position.copy(tg).addScaledVector(this.sunDir, 700);
     if (this.frame++ % 12 === 0) this.r.shadowMap.needsUpdate = true;
 
-    const dist = this.cam.position.distanceTo(tg), scale = Math.min(5, Math.max(1.15, dist / 62)), far = Math.max(420, dist * 1.8) ** 2;
+    const dist = this.cam.position.distanceTo(tg), scale = Math.min(5, Math.max(1.15, dist / 62)), body = 1.05, far = Math.max(420, dist * 1.8) ** 2;
     const H = this.hm.instanceMatrix.array, Z = this.zm.instanceMatrix.array, HC = this.hm.instanceColor.array, ZC = this.zm.instanceColor.array;
     let nh = 0, nz = 0; const w3 = this.w, cx = this.cam.position.x, cy = -this.cam.position.z, tau = now / 1000;
     const put = (M, k, x, y, up, a, lie) => {
-      const c = Math.cos(a) * scale, q = Math.sin(a) * scale, o = k * 16;
-      if (lie) { M[o] = c; M[o + 1] = 0; M[o + 2] = -q; M[o + 4] = q; M[o + 5] = 0; M[o + 6] = c; M[o + 8] = 0; M[o + 9] = scale; M[o + 10] = 0; }
-      else { M[o] = c; M[o + 1] = 0; M[o + 2] = -q; M[o + 4] = 0; M[o + 5] = scale; M[o + 6] = 0; M[o + 8] = q; M[o + 9] = 0; M[o + 10] = c; }
+      const c = Math.cos(a) * body, q = Math.sin(a) * body, o = k * 16;      // people keep their size: only pins and names grow with the distance
+      if (lie) { M[o] = c; M[o + 1] = 0; M[o + 2] = -q; M[o + 4] = q; M[o + 5] = 0; M[o + 6] = c; M[o + 8] = 0; M[o + 9] = body; M[o + 10] = 0; }
+      else { M[o] = c; M[o + 1] = 0; M[o + 2] = -q; M[o + 4] = 0; M[o + 5] = body; M[o + 6] = 0; M[o + 8] = q; M[o + 9] = 0; M[o + 10] = c; }
       M[o + 3] = M[o + 7] = M[o + 11] = 0; M[o + 12] = x; M[o + 13] = up + w3.alt(x, y); M[o + 14] = -y; M[o + 15] = 1;
     };
     const paint = (C, k, c) => { C[3 * k] = c[0]; C[3 * k + 1] = c[1]; C[3 * k + 2] = c[2]; };
@@ -363,7 +371,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
       if ((x - cx) ** 2 + (y - cy) ** 2 > far || !this.inStage(x, y)) continue;
       const dx = s.x[i] - s.px[i], dy = s.y[i] - s.py[i], moving = dx * dx + dy * dy > .01;
       if (s.fine[i] && s.state[i] !== ZSim.ZOMBIE) this.yaw[i] = s.head[i] + Math.PI / 2; else if (moving) this.yaw[i] = Math.atan2(dx, -dy);
-      const hi = s.up(i); if (hi < -.5) continue; const up = hi + .06 + (moving ? Math.abs(Math.sin(tau * 7 + i)) * .07 * scale : 0);
+      const hi = s.up(i); if (hi < -.5) continue; const up = hi + .06 + (moving ? Math.abs(Math.sin(tau * 7 + i)) * .07 : 0);
       if (s.state[i] === ZSim.ZOMBIE) { if (nz < this.max) { put(Z, nz, x, y, up, this.yaw[i] + Math.sin(tau * 3 + i) * .15); paint(ZC, nz++, this.green[i & 1]); } }
       else if (nh < this.max) { const down = s.mode[i] === ZSim.DOWN; put(H, nh, x, y, down ? hi + .2 : up, this.yaw[i], down); paint(HC, nh++, s.state[i] === ZSim.BITTEN ? this.pink : s.kind[i] === 4 ? this.violet : s.kind[i] === 3 ? this.orange : s.aware[i] ? this.white : this.shirts[i % 5]); }
     }
@@ -390,8 +398,9 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
     for (const [x, y, u, v, seed, up, across] of s.wrecks) if (this.inStage(x, y)) { const a = (seed % 9 - 4) * .12 + (across ? 1.45 : 0), c = Math.cos(a), d = Math.sin(a), side = across ? .3 : 1.2 + seed % 4 * .7; put(x + v * side, y - u * side, u * c - v * d, u * d + v * c, seed, .75, up); }
     this.cars.count = n; this.cars.instanceMatrix.needsUpdate = true; this.cars.instanceColor.needsUpdate = true; n = 0;
     let nt = 0; const wash = (M, k, sick) => { M.instanceColor.array.set(sick ? [1, .35, .3] : [1, 1, 1], 3 * k); };
+    this.sail(s, now);
     for (const v of s.trams) {         // trams of five cars, trains of eight, or of two on the small line; red with zombies on board
-      const l = this.w.lines[v[0]], big = l.kind, cars = !big ? 5 : l.name === 'Pine cone train' ? 2 : 8, gap = big ? 18 : 8.8, M = big ? this.train : this.trams, max = big ? 96 : 200, head = this.w.runs(v, now) + (big ? cars * gap / 2 : 22);
+      if (this.w.lines[v[0]].kind > 1) continue; const l = this.w.lines[v[0]], big = l.kind, cars = !big ? 5 : l.name === 'Pine cone train' ? 2 : 8, gap = big ? 18 : 8.8, M = big ? this.train : this.trams, max = big ? 96 : 200, head = this.w.runs(v, now) + (big ? cars * gap / 2 : 22);
       const [x, y] = this.w.onLine(l, head); if (!this.inStage(x, y) && !this.inStage(...this.w.onLine(l, head - cars * gap))) continue;
       for (let k = 0; k < cars; k++) {
         const d = head - (k + .5) * gap; if (d < 0 || d > l.len || this.w.below(l, d) || (big ? n : nt) >= max) continue;
@@ -401,6 +410,22 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
     }
     this.trams.count = nt; this.trams.instanceMatrix.needsUpdate = this.trams.instanceColor.needsUpdate = this.train.instanceColor.needsUpdate = true;
     this.train.count = n; this.train.instanceMatrix.needsUpdate = true;
+  }
+  sail(s, now) {                       // boats at sea, yachts still in port, the rescue
+    const w = this.w, o = this.dummy, n = [0, 0, 0, 0, 0], put = (kind, x, y, u, v, sick) => { const M = this.boats[kind]; if (n[kind] >= M.instanceMatrix.count) return; o.position.set(x, .1 + Math.max(0, w.alt(x, y)) + Math.sin(now / 2 + x) * .12, -y); o.rotation.set(0, Math.atan2(u, -v), 0, 'YXZ'); o.scale.set(1, 1, 1); o.updateMatrix(); M.setMatrixAt(n[kind], o.matrix); M.instanceColor.array.set(sick ? [1, .35, .3] : [1, 1, 1], 3 * n[kind]++); };
+    for (const v of s.trams) { const l = w.lines[v[0]]; if (l.kind < 2) continue; const at = w.runs(v, now), a = w.onLine(l, Math.max(0, at - 5)), b = w.onLine(l, Math.min(l.len, at + 5)), x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2; if (this.inStage(x, y)) put(l.kind, x, y, b[0] - a[0], b[1] - a[1], v[6]); }
+    for (const q of s.stations) if (q.port === 1) { const m = this.moored(q.name); for (let k = 0; k < Math.min(m.length, Math.ceil(q.boats * 100 / s.o.density / 2)); k++) if (this.inStage(m[k][0], m[k][1])) put(3, m[k][0], m[k][1], m[k][2], m[k][3], false); }
+    for (let k = 2; k < 5; k++) { this.boats[k].count = n[k]; this.boats[k].instanceMatrix.needsUpdate = this.boats[k].instanceColor.needsUpdate = true; }
+    const M = s.sums.measures, on = !!(M && M.saving); if (this.rescued !== on || this.rescueAt !== w.stage) {
+      this.rescued = on; this.rescueAt = w.stage; this.rescue.clear(); if (on) for (const b of w.beaches) { const a = Math.atan2(b.u, -b.v); const D = Math.hypot(w.nx[b.node] - b.x, w.ny[b.node] - b.y) + 4; for (const [g, x, y, r] of [...Array.from({ length: Math.ceil((88 + D) / 8) }, (_, k) => [this.jetty, b.x + b.u * (k * 8 - D), b.y + b.v * (k * 8 - D), a]), [this.big, b.ship[0], b.ship[1], a + Math.PI / 2]]) { if (!this.inStage(x, y)) continue; const m = new THREE.Mesh(g, this.trams.material); m.position.set(x, .1 + Math.max(0, w.alt(x, y)), -y); m.rotation.y = r; this.rescue.add(m); } }
+    }
+  }
+  moored(name) {                       // berths: free water near the quay, the closest first
+    const all = this.berths || (this.berths = new Map()); if (all.has(name)) return all.get(name); const w = this.w, p = w.quays.find(q => q.name === name), P = this.d.layers.sea.concat(this.d.layers.water), list = []; all.set(name, list); if (!p) return list;
+    const near = P.filter(q => { let a = 1e9, b = -1e9, c = 1e9, d = -1e9; for (let k = 0; k < q[0].length; k += 2) { a = Math.min(a, q[0][k]); b = Math.max(b, q[0][k]); c = Math.min(c, q[0][k + 1]); d = Math.max(d, q[0][k + 1]); } return a < p.x + 400 && b > p.x - 400 && c < p.y + 400 && d > p.y - 400; });
+    const ins = (r, x, y) => { let c = false; for (let i = 0, j = r.length - 2; i < r.length; j = i, i += 2) if ((r[i + 1] > y) !== (r[j + 1] > y) && x < (r[j] - r[i]) * (y - r[i + 1]) / (r[j + 1] - r[i + 1]) + r[i]) c = !c; return c; }, sea = (x, y) => near.some(q => ins(q[0], x, y) && !q.slice(1).some(h => ins(h, x, y)));
+    const cand = []; for (let i = -38; i <= 38; i++) for (let j = -9; j <= 9; j++) { const x = p.x + i * 6.5, y = p.y + Math.floor(j / 2) * 46 + (j & 1 ? 17 : 0), d = Math.hypot(x - p.x, y - p.y); if (d > 30 && d < 260) cand.push([x, y, 0, j & 1 ? -1 : 1, d]); } cand.sort((a, b) => a[4] - b[4]);
+    for (const c of cand) if (list.length < 220 && [[0, 9], [0, -9], [3, 0], [-3, 0]].every(([u, v]) => sea(c[0] + u, c[1] + v))) list.push(c); return list;
   }
   names(scale) {                       // name tags over tracked people
     const s = this.sim;

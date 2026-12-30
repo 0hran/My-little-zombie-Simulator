@@ -138,10 +138,12 @@ class Map2D {
     const word = (t, x, y, q, c, must) => { font(q); const l = g.measureText(t).width / 2 + 3 * pr, r = [x - l, y - q * pr, x + l, y + 4 * pr]; if (!must && taken.some(o => o[0] < r[2] && o[2] > r[0] && o[1] < r[3] && o[3] > r[1])) return; taken.push(r); g.strokeStyle = '#1c1422d8'; g.lineWidth = 4 * pr; g.strokeText(t, x, y); g.fillStyle = c; g.fillText(t, x, y); };
     g.textAlign = 'center'; g.lineJoin = 'round';
     if (view) { const s = sw.stage; g.strokeStyle = '#1c1422'; g.lineWidth = 5 * pr; g.strokeRect(tx + s.x0 * k, ty - s.y1 * k, (s.x1 - s.x0) * k, (s.y1 - s.y0) * k); g.strokeStyle = '#ffd9a8'; g.lineWidth = 2.5 * pr; g.strokeRect(tx + s.x0 * k, ty - s.y1 * k, (s.x1 - s.x0) * k, (s.y1 - s.y0) * k); if (this.k < 1) word('In 3D', tx + s.x * k, ty - s.y1 * k - 6 * pr, 13, '#ffd9a8', true); }
+    if (M && M.saving) for (const b of sw.beaches) if (seen(b.x, b.y, 500)) this.ship(g, tx + b.ship[0] * k, ty - b.ship[1] * k, Math.atan2(b.u, b.v), Math.max(26 * pr, 170 * k), '#dfe5ea', pr);
     for (const s of sim.stations) {
+      if (s.port === 2 && !(M && M.saving)) continue;
       if (!seen(s.x, s.y, 0) || (!s.main && this.k < .15)) continue; const x = tx + s.x * k, y = ty - s.y * k, R = (s.main ? 5 : 3.5) * pr, n = s.wait.length;
-      g.fillStyle = s.shut ? '#8c7f8a' : '#f4ebe4'; g.strokeStyle = '#1c1422'; g.lineWidth = 2 * pr; g.fillRect(x - R, y - R, 2 * R, 2 * R); g.strokeRect(x - R, y - R, 2 * R, 2 * R);
-      if (n > 20 || s.shut || this.k > .15) word(s.name.replace(/^Nice /, '') + (s.shut ? ': closed' : n > 20 ? `: ${n.toLocaleString('en')} waiting` : ''), x, y + 17 * pr, 13, '#f4ebe4', n > 20);
+      g.fillStyle = s.shut ? '#8c7f8a' : '#f4ebe4'; g.strokeStyle = '#1c1422'; g.lineWidth = 2 * pr; if (s.port) { g.beginPath(); g.arc(x, y, R * 1.15, 0, 7); if (!s.shut) g.fillStyle = s.port === 2 ? '#ffb35c' : '#9cc3dc'; g.fill(); g.stroke(); } else { g.fillRect(x - R, y - R, 2 * R, 2 * R); g.strokeRect(x - R, y - R, 2 * R, 2 * R); }
+      if (n > 20 || s.shut || this.k > .15) word((s.port === 2 ? 'Rescue: ' : '') + s.name.replace(/^Nice /, '') + (s.shut ? ': closed' : n > 20 ? `: ${n.toLocaleString('en')} waiting` : ''), x, y + 17 * pr, 13, '#f4ebe4');
     }
     if (sim.army && this.k > .06) for (const b of sim.army) if (b.name && seen(b.x, b.y, 0)) word(this.k > .1 ? `Closed: ${b.name}` : 'Closed', tx + b.x * k, ty - b.y * k - 12 * pr, 13, '#f4ebe4');
     if (M) {
@@ -166,10 +168,20 @@ class Map2D {
   tracks(sim, k, tx, ty, g, pr, alpha, slide) {      // trams and trains on their way
     const w = this.w, t = sim.focus ? sim.t + alpha : sim.lastCoarse + slide * sim.coarseDt; g.lineCap = 'butt';
     for (const v of sim.trams) {
+      if (w.lines[v[0]].kind > 1) { this.boat(v, t, k, tx, ty, g, pr); continue; }
       const l = w.lines[v[0]], at = w.runs(v, t), long = Math.max(l.kind ? 144 : 44, (l.kind ? 13 : 9) * pr / k), a = w.onLine(l, at - long / 2), b = w.onLine(l, at + long / 2), x = tx + a[0] * k, y = ty - a[1] * k, X = tx + b[0] * k, Y = ty - b[1] * k, q = Math.max((l.kind ? 4.5 : 4) * pr, 2.8 * k);
       for (const [c, m] of [['#1c1422', q + 2.4 * pr], [v[6] ? '#ff4d3a' : l.kind ? '#9ecbff' : '#7fe3e0', q]]) { g.strokeStyle = c; g.lineWidth = m; g.beginPath(); g.moveTo(x, y); g.lineTo(X, Y); g.stroke(); }
     }
     g.lineCap = 'round';
+  }
+  boat(v, t, k, tx, ty, g, pr) {       // ferry, yacht or rescue boat, with its wake
+    const l = this.w.lines[v[0]], at = this.w.runs(v, t), a = this.w.onLine(l, Math.max(0, at - 5)), b = this.w.onLine(l, Math.min(l.len, at + 5)), L = Math.max([0, 0, 15, 8, 10][l.kind] * pr, [0, 0, 75, 14, 20][l.kind] * k), x = tx + (a[0] + b[0]) / 2 * k, y = ty - (a[1] + b[1]) / 2 * k, turn = Math.atan2(-(b[1] - a[1]), b[0] - a[0]);
+    if (v[4] <= t || v[1] === v[2]) { /* at the quay: no wake */ } else { g.strokeStyle = 'rgba(214,234,245,.4)'; g.lineWidth = 1.5 * pr; g.beginPath(); g.moveTo(x, y); g.lineTo(x - Math.cos(turn) * L * 2.2, y - Math.sin(turn) * L * 2.2); g.stroke(); }
+    this.ship(g, x, y, turn, L, v[6] ? '#ff4d3a' : l.kind === 4 ? '#ffb35c' : '#f4f1ec', pr);
+  }
+  ship(g, x, y, turn, L, colour, pr) {
+    const c = Math.cos(turn), s = Math.sin(turn), W = L * .17, at = (u, v) => [x + c * u - s * v, y + s * u + c * v];
+    g.beginPath(); g.moveTo(...at(-L / 2, -W)); g.lineTo(...at(L * .2, -W)); g.lineTo(...at(L / 2, 0)); g.lineTo(...at(L * .2, W)); g.lineTo(...at(-L / 2, W)); g.closePath(); g.fillStyle = colour; g.strokeStyle = '#1c1422'; g.lineWidth = 1.6 * pr; g.stroke(); g.fill();
   }
   noise(sim, now, k, tx, ty, g, pr) {  // the sound map: what a zombie would hear, one pixel per square of 24 m
     const w = this.w, c = this.hush || (this.hush = document.createElement('canvas'));

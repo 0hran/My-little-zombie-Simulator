@@ -18,7 +18,7 @@ Object.assign(Z.Sim.prototype, {
     this.across = new Uint8Array(n); this.sealed = new Uint8Array(n); this.army = null; w.shutVar(false); this.barrier = new Uint8Array(n); this.crashes = 0;      // cars lying across the road; roads cut by a street barricade
     this.cars = 0; this.wrecks = []; this.veh = new Array(this.N).fill(null); this.way = new Uint8Array(this.N); this.packed = new Uint8Array(this.N);
     this.rides = new Map(); this.departs = new Map(); this.exitAt = -1e9; this.exitT = null;
-    this.out = { car: 0, train: 0, foot: 0, bitten: 0 }; this.gFlee = new Uint8Array(this.homes); this.gCar = new Uint8Array(this.homes);
+    this.out = { car: 0, train: 0, foot: 0, bitten: 0, boat: 0, rescued: 0 }; this.gFlee = new Uint8Array(this.homes); this.gCar = new Uint8Array(this.homes);
     for (let g = 0; g < this.homes; g++) this.gCar[g] = this.r() * 100 < this.o.cars * (this.gPeople[g].length > 1 ? 1.2 : .8) ? 1 : 0;
     this.stations = w.d.stations.map(s => ({ name: s.name.replace(/^Nice - CP$/, 'Nice CP'), x: s.x, y: s.y, node: w.nodeAt(s.x, s.y), wait: [], last: -1e9, shut: false, left: 0, main: w.place.main.test(s.name) }));      // the others are on the small Chemins de fer de Provence line
   },
@@ -207,27 +207,29 @@ Object.assign(Z.Sim.prototype, {
   later(i, minutes) { const m = Math.floor(this.t / 60) + Math.max(1, Math.round(minutes)), q = this.departs.get(m); q ? q.push(i) : this.departs.set(m, [i]); },
   escape(i) {                         // by car, by train or on foot
     if (this.loc[i] !== INSIDE && this.loc[i] !== STREET) return;
-    if (this.shutIn(i)) { if (!this.stationFor(i)) return this.strand(i); this.way[i] = BYTRAIN; }      // the train is all that is left
+    if (this.shutIn(i)) { if (this.way[i] !== Z.BYBOAT || !this.portFor(i)) { const s = this.stationFor(i), p = this.portFor(i); if (!s && !p) return this.strand(i); this.way[i] = s && (!p || Math.hypot(s.x - this.x[i], s.y - this.y[i]) < Math.hypot(p.x - this.x[i], p.y - this.y[i])) ? BYTRAIN : Z.BYBOAT; } }      // trains and boats are all that is left
     const home = this.atHome(i), b = this.bld[i], g = this.grp[i], w = this.w, danger = this.loc[i] === INSIDE && this.zIn[b] > 0;
     if (!this.packed[i] && this.loc[i] === INSIDE && !danger) { this.packed[i] = 1; this.note(i, 'Packs to leave the city'); return this.later(i, (home ? 14 : 4) * Math.exp(this.norm(0, .7))); }
-    if (this.packed[i] < 2 && !home && this.home[i] >= 0 && this.kind[i] === 0 && this.hasCar(i) && this.fate[i] < .8 && !danger && this.way[i] !== BYTRAIN) { if (this.dest[i] !== this.home[i] || this.loc[i] === INSIDE) this.note(i, 'Goes home first, for the family and the car'); return this.send(i, this.home[i]); }
+    if (this.packed[i] < 2 && !home && this.home[i] >= 0 && this.kind[i] === 0 && this.hasCar(i) && this.fate[i] < .8 && !danger && this.way[i] !== BYTRAIN && this.way[i] !== Z.BYBOAT) { if (this.dest[i] !== this.home[i] || this.loc[i] === INSIDE) this.note(i, 'Goes home first, for the family and the car'); return this.send(i, this.home[i]); }
     const party = home ? this.gPeople[g].filter(k => k === i || (this.state[k] <= BITTEN && this.atHome(k) && !this.forced[k] && this.mode[k] !== DOWN && !this.errand[k])) : [i];
     if (!this.way[i]) {
-      const s = this.stationFor(i), sd = s ? Math.hypot(s.x - this.x[i], s.y - this.y[i]) : Infinity;
-      this.way[i] = this.packed[i] < 2 && this.hasCar(i) && (home || g < 0) ? BYCAR : sd < 4500 && this.r() < .9 - sd / 9000 ? BYTRAIN : ONFOOT;
+      const s = this.stationFor(i), sd = s ? Math.hypot(s.x - this.x[i], s.y - this.y[i]) : Infinity, p = this.portFor(i), pd = p ? Math.hypot(p.x - this.x[i], p.y - this.y[i]) : Infinity, d = Math.min(sd, pd);
+      this.way[i] = this.packed[i] < 2 && this.hasCar(i) && (home || g < 0) ? BYCAR : d < 4500 && this.r() < .9 - d / 9000 ? pd < sd ? Z.BYBOAT : BYTRAIN : ONFOOT;
     }
     const way = this.way[i];
     for (const k of party) { if (!this.aware[k]) { this.aware[k] = 1; this.plan[k] = null; this.saw[k] = this.t; } this.choice[k] = ESCAPE; this.way[k] = way; this.packed[k] = Math.max(1, this.packed[k]); if (home) { const q = Math.min(3, this.stock(k)); this.add(k, -q); this.carry[k] += q; } }
     if (way === BYCAR) { if (this.startCar(party, GATE, this.loc[i] === INSIDE ? w.d.buildings[b].d[0] : this.node[i])) return; for (const k of party) this.way[k] = ONFOOT; }
     if (this.way[i] === BYTRAIN) { const s = this.stationFor(i); if (s) { for (const k of party) { this.note(k, `Heads for the station ${s.name}`); this.send(k, -10 - s.node); } return; } for (const k of party) this.way[k] = ONFOOT; }
+    if (this.way[i] === Z.BYBOAT) { const s = this.portFor(i); if (s) { for (const k of party) { this.note(k, `Hopes for a boat, heads for ${s.name}`); this.send(k, -10 - s.node); } return; } for (const k of party) this.way[k] = ONFOOT; }
     for (const k of party) { this.note(k, 'Sets off on foot to leave the city'); this.send(k, GATE); }
   },
-  stationFor(i) { let best = null, bd = Infinity; for (const s of this.stations) { if (s.shut || !s.lines || !this.o.trains || (this.army && this.w.cutOff(this.w.nodeAt(this.x[i], this.y[i]), s.node))) continue; const d = (s.main ? 1 : 6) * (s.x - this.x[i]) ** 2 + (s.y - this.y[i]) ** 2; if (d < bd) { bd = d; best = s; } } return best; },
+  stationFor(i) { let best = null, bd = Infinity; for (const s of this.stations) { if (s.port || s.shut || !s.lines || !this.o.trains || (this.army && this.w.cutOff(this.w.nodeAt(this.x[i], this.y[i]), s.node))) continue; const d = (s.main ? 1 : 6) * (s.x - this.x[i]) ** 2 + (s.y - this.y[i]) ** 2; if (d < bd) { bd = d; best = s; } } return best; },
   joinPlatform(i) {
-    this.leg[i] = null; const s = this.stations.find(q => q.node === this.node[i] && q.lines) || this.stationFor(i); if (!s || s.shut) { this.way[i] = ONFOOT; return this.escape(i); }
-    const a = this.r() * 6.283, d = Math.sqrt(this.r()) * Math.min(60, 6 + Math.sqrt(s.wait.length) * .9), x = this.w.nx[s.node] + Math.cos(a) * d, y = this.w.ny[s.node] + Math.sin(a) * d;
+    this.leg[i] = null; const sea = this.way[i] === Z.BYBOAT, s = this.stations.find(q => q.node === this.node[i] && q.lines && !!q.port === sea) || (sea ? this.portFor(i) : this.stationFor(i)); if (!s || s.shut) { this.way[i] = ONFOOT; return this.escape(i); }
+    let a = this.r() * 6.283; const d = Math.sqrt(this.r()) * Math.min(60, 6 + Math.sqrt(s.wait.length) * (s.port ? 1.3 : .9)); if (s.port) { const q = (s.port === 1 ? this.w.quays : this.w.beaches).find(q => q.name === s.name), u = q.end ? q.u : q.x - s.x, v = q.end ? q.v : q.y - s.y; if (Math.cos(a) * u + Math.sin(a) * v > 0) a += Math.PI; }      // on the land side
+    const x = this.w.nx[s.node] + Math.cos(a) * d, y = this.w.ny[s.node] + Math.sin(a) * d;
     if (this.w.open(x, y)) { this.x[i] = x; this.y[i] = y; }
-    this.mode[i] = PLATFORM; this.wait[i] = this.t; s.wait.push(i); this.note(i, `Waits for a train at ${s.name}`);
+    this.mode[i] = PLATFORM; this.wait[i] = this.t; s.wait.push(i); this.note(i, `Waits for a ${s.port ? 'boat' : 'train'} at ${s.name}`);
   },
   /* The army closes every way out of the region: nobody drives or walks across, in either direction. Who is already on a bridge gets over. The Var bridges are
      sealed for good; the barricades on land are held by soldiers and can fall to zombies like any other. */
@@ -251,17 +253,17 @@ Object.assign(Z.Sim.prototype, {
       const zeds = this.cn ? this.crowdAt(s.x, s.y) : 0;
       if (s.wait.length > 20 && m % 2 === 0) this.emit(s.x, s.y, Math.min(110, 12 + 3 * Math.sqrt(s.wait.length)), 130);        // the crowd is loud
       const were = s.lines; s.lines = this.w.lines.filter(l => l.kind && this.leaves(l) && l.stops.some(q => q.name === s.name && !this.skips(q))).length;
-      if (were && !s.lines && s.wait.length) { for (const i of s.wait) if (this.loc[i] === STREET && this.mode[i] === PLATFORM) { this.way[i] = 0; this.packed[i] = 2; this.mode[i] = TRAVEL; this.note(i, `No train leaves from ${s.name} any more`); this.act2(i); } s.wait = []; }
-      if (!s.shut && zeds > 6) { s.shut = true; this.log('mark', `Zombies at the station ${s.name}: trains no longer stop`, s.x, s.y); for (const i of s.wait) if (this.loc[i] === STREET && this.mode[i] === PLATFORM) { this.way[i] = 0; this.packed[i] = 2; this.mode[i] = TRAVEL; this.act2(i); } s.wait = []; }
+      if (were && !s.lines && s.wait.length) { for (const i of s.wait) if (this.loc[i] === STREET && this.mode[i] === PLATFORM) this.giveUp(i, s, `No ${s.port ? 'boat' : 'train'} leaves from ${s.name} any more`); s.wait = []; }
+      if (!s.shut && zeds > 6) { s.shut = true; this.log('mark', s.port ? s.port === 2 ? `Zombies at the pontoon of ${s.name}: the rescue is interrupted there` : `Zombies at the ${s.name.replace('Port', 'port')}: no boat leaves` : `Zombies at the station ${s.name}: trains no longer stop`, s.x, s.y); for (const i of s.wait) if (this.loc[i] === STREET && this.mode[i] === PLATFORM) this.giveUp(i, s, 'Zombies are here, gives up waiting'); s.wait = []; }
       else if (s.shut && !zeds && this.r() < .01) s.shut = false;
-      for (const i of s.wait) if (this.mode[i] === PLATFORM && this.loc[i] === STREET && !this.leg[i] && this.t - this.wait[i] > 7200 && this.r() < .15) { this.way[i] = ONFOOT; this.mode[i] = TRAVEL; this.note(i, 'Gives up on the train'); this.act2(i); }
+      for (const i of s.wait) if (this.mode[i] === PLATFORM && this.loc[i] === STREET && !this.leg[i] && this.t - this.wait[i] > 7200 && this.r() < .15) if (s.port) { if (s.port === 2 || !this.o.trains || this.r() < .5) this.giveUp(i, s, 'Gives up on the boats'); } else { this.way[i] = ONFOOT; this.mode[i] = TRAVEL; this.note(i, 'Gives up on the train'); this.act2(i); }
     });
   },
   transport() {                       // once a minute
     const m = this.t / 60, r = this.rides.get(m), d = this.departs.get(m);
     if (r) { this.rides.delete(m); for (const i of r) this.alight(i); }
     if (d) { this.departs.delete(m); for (const i of d) if (this.state[i] <= BITTEN && this.choice[i] === ESCAPE && this.loc[i] === INSIDE && this.mode[i] !== DOWN) this.escape(i); }
-    this.barriers(); this.trains(); this.stopsCare(); this.patience();
+    this.barriers(); this.trains(); this.harbour(); this.rescue(); this.stopsCare(); this.patience();
   },
   traffic() {                         // figures for the panel
     let stuck = 0, waiting = 0; for (const l of this.onRoad) { for (const c of this.lane[l]) if (this.t - c.moved > 180) stuck++; waiting += this.yard[l].length; }

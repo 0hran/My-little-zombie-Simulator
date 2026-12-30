@@ -105,3 +105,4 @@ button.virus{border-color:var(--bitten);color:#ff9fcd}
 #livek .ra{width:64px;height:9px;background:linear-gradient(90deg,#14304a,#2f7fc4,#d9f0ff)}#livek b{font-weight:600;margin-left:8px}#livek span[hidden]{display:none}
 @media(max-width:480px){#vform .page{padding-top:18px}#vform h2{font-size:32px}#vform .acts{gap:6px}#vform .acts button{padding:0 10px}}
 #wide .x,#regs .x{position:absolute;right:8px;top:8px;border:0;padding:0 12px}#towns .do,#regl .do{padding:6px 0}#towns .do button,#regl .do button{min-height:36px}@media(max-width:800px){#towns .do,#regl .do{grid-template-columns:minmax(0,1fr) auto}#towns .do button,#regl .do button{min-height:44px}}
+label.row input { flex: none; }

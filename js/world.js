@@ -28,7 +28,7 @@ class World {
     this.starts = place.starts.map(([id, label, x, y, at]) => {      // where an outbreak can begin: a point, a station or the middle of a commune
       if (typeof x === 'number') return { id, label, x, y, at }; const [k, name] = x.split(':'), l = k === 'station' ? d.stations.map(s => [s.name, s.x, s.y]) : this.areas, q = l.find(q => q[0] === name) || [name, 0, 0]; return { id, label, x: q[1], y: q[2], at: k === 'station' ? `at the station ${name}` : `in ${name}` };
     });
-    if (this.setTowns) this.setTowns(); if (this.setLines) this.setLines();
+    if (this.setTowns) this.setTowns(); if (this.setLines) this.setLines(); if (this.setSea) this.setSea();
   }
   decode(raw) {
     const abs = (r, ox = 0, oy = 0) => { const a = new Array(r.length); let x = ox, y = oy; for (let i = 0; i < r.length; i += 2) { a[i] = (x += r[i]) / 10; a[i + 1] = (y += r[i + 1]) / 10; } return a; };

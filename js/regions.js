@@ -61,23 +61,24 @@ class Regions {
   recover(q, t) { if (!q.bites) { q.S = q.N; return; } if (!q.over) { q.over = true; this.tell(q, 'No zombie is left. The survivors are counted.'); } }
   leave(q, dt, tau) {                 // people who get away for good, and the infected who reach a neighbour
     const o = this.o, share = tau > 0 && tau < 36 ? .005 * o.exodus / 20 * dt : 0; if (share) { const n = this.some(q.S, share); q.S -= n; q.L += n; if (q.S < q.N * (1 - o.exodus / 100)) q.L += 0; }
-    const near = Object.keys(PLACES[q.id].near), one = () => near[this.r() * near.length | 0];
-    for (let n = this.some(q.Z, dt * .0004 * (q.closed ? .1 : 1)); n > 0; n--) { q.Z--; q.D++; this.road.push({ to: one(), from: q.id, at: this.t + H * (2 + 6 * this.r()), by: 'foot' }); }
-    if (o.incubation > 10 && q.B) for (let n = this.some(q.B, dt * .02 * (q.closed ? .3 : 1)); n > 0; n--) { q.B--; q.K++; this.road.push({ to: one(), from: q.id, at: this.t + H * (.5 + this.r()), by: this.r() < .5 ? 'train' : 'car' }); }
+    const near = Object.keys(PLACES[q.id].near), one = () => near[this.r() * near.length | 0], sea = id => Z.PORTS[id] && Z.PORTS[q.id];
+    if (o.rescue && sea(q.id) && q.alarmAt <= this.t && this.t >= q.first + o.rescue * DAY && q.Z) { const h = (this.t / H + 6) % 24; if (h >= 7 && h < 22) { const n = Math.min(this.some(q.S, .005 * dt), this.count(Z.PORTS[q.id].beaches.length * 900 * o.density / 100 * dt)); q.S -= n; q.L += n; if (!q.ships) { q.ships = true; this.tell(q, 'Ships start to rescue people from the beaches.'); } } }
+    for (let n = this.some(q.Z, dt * .0004); n > 0; n--) { const to = one(); if (q.closed && !(o.swim && sea(to)) && this.r() > .1) continue; q.Z--; q.D++; this.road.push({ to, from: q.id, at: this.t + H * (2 + 6 * this.r()), by: 'foot' }); }
+    if (o.incubation > 10 && q.B) for (let n = this.some(q.B, dt * .02 * (q.closed ? .3 : 1)); n > 0; n--) { const to = one(), k = this.r(); q.B--; q.K++; this.road.push({ to, from: q.id, at: this.t + H * (.5 + this.r()), by: sea(to) && k < .3 ? 'ferry' : k < .65 ? 'train' : 'car' }); }
   }
   /* What happens in the detailed region matters to its neighbours: zombies that walk off its edge, bitten people who got out. */
   watch(sim) {
-    const near = PLACES[this.here].near, t = sim.t, side = (x, y) => { let best = null, bs = -Infinity; for (const id in near) { const [a, b] = near[id], d = (x * a + y * b) / Math.hypot(a, b) + 2500 * this.r(); if (d > bs) { bs = d; best = id; } } return best; };
-    for (const [x, y, way, turnAt] of sim.leavers.splice(0)) if (this.r() < .8) this.road.push({ to: side(x, y), from: this.here, at: t + H * (way ? .4 + .8 * this.r() : 2 + 6 * this.r()), by: way === 2 ? 'train' : way === 1 ? 'car' : 'foot' });
+    const near = PLACES[this.here].near, t = sim.t, wade = id => sim.o.swim && Z.PORTS[id] && Z.PORTS[this.here], side = (x, y) => { let best = null, bs = -Infinity; for (const id in near) { const [a, b] = near[id], d = (x * a + y * b) / Math.hypot(a, b) + 2500 * this.r(); if (d > bs) { bs = d; best = id; } } return best; };
+    for (const [x, y, way, turnAt, sea] of sim.leavers.splice(0)) if (this.r() < .8) this.road.push({ to: sea || side(x, y), from: this.here, at: t + H * (way ? .4 + .8 * this.r() : 2 + 6 * this.r()), by: sea ? 'ferry' : way === 2 ? 'train' : way === 1 ? 'car' : 'foot' });
     if (t % H || !sim.count[ZOMBIE]) return;
     const E = sim.edges(), shut = sim.army ? .1 : 1;
-    for (const i of sim.street.slice()) if (sim.state[i] === ZOMBIE) for (const id in near) { const [a, b] = near[id], l = Math.hypot(a, b), d = Math.max(0, E[id] - (sim.x[i] * a + sim.y[i] * b) / l); if (d < 8000 && this.r() < .01 * shut * Math.exp(-d / 1000)) { sim.stray(i); this.road.push({ to: id, from: this.here, at: t + H * (2 + 6 * this.r()), by: 'foot' }); break; } }
+    for (const i of sim.street.slice()) if (sim.state[i] === ZOMBIE) for (const id in near) { const [a, b] = near[id], l = Math.hypot(a, b), d = Math.max(0, E[id] - (sim.x[i] * a + sim.y[i] * b) / l); if (d < 8000 && this.r() < .01 * (wade(id) ? 1 : shut) * Math.exp(-d / 1000)) { sim.stray(i); this.road.push({ to: id, from: this.here, at: t + H * (2 + 6 * this.r()), by: 'foot' }); break; } }
   }
   travel(sim) {
     if (!this.road.length) return; const now = this.road.filter(a => a.at <= this.t); if (!now.length) return; this.road = this.road.filter(a => a.at > this.t);
     for (const a of now) {
       if (a.to === this.here) { sim.newcomer(a.from, a.by); continue; } const q = this.all[a.to]; q.from = q.from || a.from; q.by = q.by || a.by; q.over = false;
-      if (a.by === 'foot') q.Z++; else q.B++; q.N++; q.bites++; if (q.first === Infinity) { q.first = this.t; q.second = (Math.floor(this.t / DAY) + 1) * DAY; this.tell(q, a.by === 'train' ? `A sick passenger has got off the train from ${PLACES[a.from].title}.` : `A violent, injured person has come from the direction of ${PLACES[a.from].title}.`); }
+      if (a.by === 'foot' || a.by === 'adrift') q.Z++; else q.B++; q.N++; q.bites++; if (q.first === Infinity) { q.first = this.t; q.second = (Math.floor(this.t / DAY) + 1) * DAY; this.tell(q, a.by === 'train' || a.by === 'ferry' ? `A sick passenger has got off the ${a.by} from ${PLACES[a.from].title}.` : `A violent, injured person has come from the direction of ${PLACES[a.from].title}.`); }
     }
   }
   tell(q, text) { if (this.sim) this.sim.tweet('Other regions', `${PLACES[q.id].title}: ${text[0].toLowerCase() + text.slice(1)}`); }
@@ -101,7 +102,7 @@ class Regions {
     let left = 0; for (let i = 0; i < sim.people; i++) if (sim.state[i] === HUMAN && sim.loc[i] === AWAY && sim.aware[i] && sim.townOpen[sim.homeTown[i]]) left++; q.S -= left; q.L = left; q.N = q.S + q.B + q.Z + q.K + q.D + q.F + q.L;
     const W = sim.w, by = new Map(), at = i => { const z = W.zone[sim.loc[i] === INSIDE ? W.d.buildings[sim.bld[i]].d[0] : sim.node[i]]; by.set(z, (by.get(z) || 0) + 1); }; for (let i = 0; i < sim.N; i++) if (sim.state[i] === ZOMBIE || (sim.state[i] === BITTEN && sim.loc[i] !== AWAY)) at(i);
     q.spots = [...by].sort((a, b) => b[1] - a[1]).slice(0, 60).map(([z, n]) => [Math.round(W.mid[z][0]), Math.round(W.mid[z][1]), n]);      // where most of them were
-    q.mem = { open: Array.from(sim.townOpen), fire: { ...sim.fire }, curfew: sim.curfew, noRail: sim.noRail, noTram: sim.noTram, tramsKept: sim.tramsKept, police: sim.marks.has('police') };
+    q.mem = { open: Array.from(sim.townOpen), fire: { ...sim.fire }, curfew: sim.curfew, noRail: sim.noRail, noTram: sim.noTram, noBoat: sim.noBoat, tramsKept: sim.tramsKept, police: sim.marks.has('police') };
   }
   move(sim) {                         // `sim` is the fresh engine of the region we go to
     const old = this.sim; this.here = sim.w.place.id; this.attach(sim); sim.takeOver(this, this.all[this.here], old); return this;
@@ -118,7 +119,8 @@ Object.assign(Z.Sim.prototype, {
   /* The corner where someone from region `id` comes in: a station if by train, otherwise a street on that side. */
   doorTo(id, by) {
     const w = this.w, u = w.place.near[id] || [1, 0], l = Math.hypot(u[0], u[1]), side = (x, y) => (x * u[0] + y * u[1]) / l;
-    if (by === 'train') { const s = this.stations.filter(s => s.main && s.lines && !s.shut); if (s.length) return this.pick(s).node; }
+    if (by === 'train') { const s = this.stations.filter(s => s.main && !s.port && s.lines && !s.shut); if (s.length) return this.pick(s).node; }
+    if (by === 'ferry' || by === 'adrift') { const s = this.stations.filter(s => s.port === 1 && !this.skips(s)); if (s.length) return this.pick(s).node; }
     const E = this.edges()[id] ?? 0, L = []; for (let k = 0; k < 400 && L.length < 12; k++) { const v = this.r() * w.n | 0; if (this.townOpen[w.town[v]] && w.doors[v].length && w.off[v + 1] > w.off[v] && side(w.nx[v], w.ny[v]) > E - 1500 - 20 * k) L.push(v); }
     return L.length ? this.pick(L) : w.nodeAt(0, 0);
   },
@@ -130,8 +132,8 @@ Object.assign(Z.Sim.prototype, {
   newcomer(from, by) {                // someone infected arrives from another region
     let i = -1; for (let k = 0; k < 4000 && i < 0; k++) { const j = this.r() * this.people | 0; if (this.state[j] === HUMAN && this.loc[j] === AWAY && this.townOpen[this.homeTown[j]]) i = j; } if (i < 0) for (let j = 0; j < this.people && i < 0; j++) if (this.state[j] === HUMAN && this.loc[j] === AWAY && this.townOpen[this.homeTown[j]]) i = j; if (i < 0) return -1;
     const n = this.doorTo(from, by), w = this.w, name = Z.PLACES[from].title; this.goOut(i, n, w.nx[n], w.ny[n]); this.strain[i] = this.lethality(); this.arrivals = (this.arrivals || 0) + 1; this.bites++;
-    if (by === 'foot') this.rise(i); else { this.setState(i, BITTEN); this.aware[i] = 1; this.plan[i] = null; this.choice[i] = Z.HIDE; this.turnAt[i] = this.t + this.o.incubation * 60 * this.r(); this.mode[i] = LINGER; this.wait[i] = this.turnAt[i]; }
-    this.mark0(i); if (this.arrivals < 4 || this.arrivals % 25 === 0) this.log('alert', by === 'foot' ? `A zombie comes in from ${name}` : `A bitten person arrives from ${name} by ${by}`, w.nx[n], w.ny[n]); return i;
+    if (by === 'foot' || by === 'adrift') this.rise(i); else { this.setState(i, BITTEN); this.aware[i] = 1; this.plan[i] = null; this.choice[i] = Z.HIDE; this.turnAt[i] = this.t + this.o.incubation * 60 * this.r(); this.mode[i] = LINGER; this.wait[i] = this.turnAt[i]; }
+    this.mark0(i); if (this.arrivals < 4 || this.arrivals % 25 === 0) this.log('alert', by === 'foot' ? `A zombie comes in from ${name}` : by === 'adrift' ? `A boat from ${name} drifts into the port with a zombie on board` : `A bitten person arrives from ${name} by ${by}`, w.nx[n], w.ny[n]); return i;
   },
   /* A fresh engine is brought to the state the counts describe: the same clock, as many dead, bitten and zombies, put at random where they are likely to be. */
   takeOver(reg, q, old) {
@@ -175,7 +177,7 @@ Object.assign(Z.Sim.prototype, {
     }
     for (const k of q.marks) this.marks.add(k); if (all) for (const k of ['turn', 'street', 'home']) this.marks.add(k); for (const m of [10, 100, 1000, 1e4, 1e5]) if (q.bites >= m) this.marks.add('z' + m); if (known) this.marks.add('seal'); this.marks.delete('police'); this.marks.delete('over');
     this.policeAt = known ? q.alarmAt + 900 : Infinity; if (known && t >= this.policeAt && this.cops) { this.backdropSpots(C); this.policeIn(); this.marks.add('police'); }
-    if (mem) { Object.assign(this, { curfew: mem.curfew, noRail: mem.noRail, noTram: mem.noTram, tramsKept: mem.tramsKept }); this.fire = { ...mem.fire }; }
+    if (mem) { Object.assign(this, { curfew: mem.curfew, noRail: mem.noRail, noTram: mem.noTram, noBoat: !!mem.noBoat, tramsKept: mem.tramsKept }); this.fire = { ...mem.fire }; }
     if (q.closed) { this.closeVar(); if (!this.teams) this.deploy(); if (this.count[DEAD] >= this.o.shootAt * this.o.density / 100) for (const k of ['police', 'army']) if (this.fire[k] === null) this.fire[k] = true; }
     this.quiet = false; this.history = q.hist.slice(); this.record(); this.noises.length = 0;
     if (old) { const bare = l => l.map(({ x, y, ...e }) => e); this.posts = bare(old.posts); this.postN = this.posts.length; this.events = bare(old.events); }

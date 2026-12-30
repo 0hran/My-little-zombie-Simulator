@@ -42,7 +42,7 @@ class Host {
     if (reg) reg.move(s); else if (!s.reg) new Z.Regions(s).attach(s); else s.reg.sim = s;
     this.lived = null; this.live = new Float32Array(nB); this.ill = new Float32Array(nB);
     this.post({ k: 'ready', run: this.run, st: { resumed, moved: !!reg, N: s.N, people: s.people, residents: s.residents, end: s.end, o: s.o, name: s.name, kind: s.kind.slice(), home: s.home.slice(), homeUnit: s.homeUnit.slice(), shelfMax: s.shelfMax.slice(), larders: s.larders, caps: s.caps, jamGap: s.jamGap,
-      stations: s.stations.map(q => ({ name: q.name, x: q.x, y: q.y, main: q.main })) } }, []);
+      stations: s.stations.map(q => ({ name: q.name, x: q.x, y: q.y, main: q.main, port: q.port || 0 })) } }, []);
     this.reply({ k: 'step' }, true);
   }
   /* ---- orders from the page ---- */
@@ -135,7 +135,7 @@ class Host {
     m.walls = s.walls.filter(b => !b.boat).map(b => ({ x: b.x, y: b.y, ax: b.ax, ay: b.ay, bx: b.bx, by: b.by, h: b.h, s: b.s, z: b.z, d: b.d, hit: b.hit, done: b.done, army: b.army ? 1 : 0 }));
     if (s.army !== this.army) { this.army = s.army; m.army = s.army; }
     const last = s.wrecks[s.wrecks.length - 1]; if (last !== this.wreck || s.wrecks.length !== this.nw) { this.wreck = last; this.nw = s.wrecks.length; m.wrecks = s.wrecks.slice(); }
-    m.stations = s.stations.map(q => [q.last, q.shut, q.wait.length]);
+    m.stations = s.stations.map(q => [q.last, q.shut, q.wait.length, q.boats || 0]);
     if (s.history.length > this.nh) { m.history = s.history.slice(this.nh); this.nh = s.history.length; }
     if (s.events.length > this.ne) { m.events = s.events.slice(this.ne); this.ne = s.events.length; }
     if (s.postN > this.np) { m.posts = s.posts.slice(-Math.min(s.posts.length, s.postN - this.np)); this.np = s.postN; }
@@ -157,7 +157,7 @@ class Host {
     if (sim.kind[i] === 3) return sim.loc[i] === Z.AWAY ? 'Not called yet' : sim.defend && sim.post[i] ? (sim.posted(i) ? 'Holding a barricade' : 'On the way to a barricade') : 'Hunting zombies';
     if (sim.mode[i] === Z.MAN && sim.loc[i] === Z.STREET) return 'Militia: holding a barricade';
     if (sim.choice[i] === Z.GUARD) return sim.loc[i] === Z.STREET ? 'Militia: on the way' : 'Militia: resting';
-    if (sim.mode[i] === Z.PLATFORM && sim.loc[i] === Z.STREET) return sim.leg[i] && !sim.w.lines[sim.leg[i].l].kind ? 'Waiting for a tram' : 'Waiting for a train';
+    if (sim.mode[i] === Z.PLATFORM && sim.loc[i] === Z.STREET) { const q = sim.stations.find(s => s.node === sim.node[i] && s.port); return sim.leg[i] ? 'Waiting for a ' + sim.kindOf(sim.w.lines[sim.leg[i].l]) : q && sim.way[i] === Z.BYBOAT ? q.port === 2 ? 'Waiting for the rescue boat' : 'Waiting for a boat' : 'Waiting for a train'; }
     if (sim.mode[i] === Z.LOOK && sim.loc[i] === Z.STREET) return 'Watching something strange';
     if (sim.mode[i] === Z.FLEE && sim.loc[i] === Z.STREET) return sim.sneak[i] ? 'Sneaking away' : 'Running away';
     if (sim.errand[i]) return sim.errand[i] === 1 ? 'Out looking for food' : 'Carrying food back';

@@ -28,7 +28,7 @@ class Mirror {                         // looks like the engine to the views, bu
       if (this.ready) back.push(this.ready.buffer, this.seed.buffer); this.ready = R; this.seed = D; back.push(L.buffer);
     }
     for (const k of ['noises', 'trams', 'lying', 'shots', 'out', 'food', 'bodies', 'walls', 'army', 'wrecks', 'sums', 'sel']) if (m[k]) this[k] = m[k];
-    if (m.stations) m.stations.forEach(([last, shut, length], k) => Object.assign(this.stations[k], { last, shut, wait: { length } }));
+    if (m.stations) m.stations.forEach(([last, shut, length, boats], k) => this.stations[k] && Object.assign(this.stations[k], { last, shut, boats, wait: { length } }));
     if (m.history) this.history.push(...m.history); if (m.events) this.events.push(...m.events); if (m.posts) { this.posts.push(...m.posts); this.posts = this.posts.slice(-400); }
     if (m.diaries) { this.diaries = new Map(m.diaries); this.cards = new Map(m.cards); }
     if (m.loud) this.heard = m.loud;
