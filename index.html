@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Zombie day in Masséna</title>
+<meta name="claude:search" content="An interactive zombie outbreak simulation set around Place Masséna in Nice, France, over one day. A 3D street view of real OpenStreetMap buildings sits beside a zoomed-out 2D infection map, with playback controls, a timeline and a panel showing the flats in each building. Each person chooses to hide, barricade, flee, fight or warn others. Dark plum interface with blue people, pink bitten and green zombies. Also: zombie simulator, epidemic city simulation.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Zombie day in Masséna</h1>
+  <output id="clock">06:00</output>
+  <dl id="stats"></dl>
+  <div class="seg" id="views" role="group" aria-label="View">
+    <button data-v="d3">3D</button><button data-v="both" aria-pressed="true">Both</button><button data-v="map">Map</button>
+  </div>
+</header>
+<main id="main" data-v="both">
+  <section id="d3" aria-label="3D view">
+    <canvas id="gl"></canvas>
+    <p id="load">Loading the map of Nice…</p>
+    <div class="over">
+      <button id="follow" aria-pressed="true">Follow the outbreak</button>
+      <button id="square">Place Masséna</button>
+    </div>
+    <aside id="bld" hidden></aside>
+  </section>
+  <section id="map" aria-label="2D map">
+    <canvas id="cv"></canvas>
+    <div class="over"><button id="fit">Whole area</button></div>
+    <p class="cred">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, <a href="https://overturemaps.org">Overture Maps</a></p>
+  </section>
+</main>
+<footer>
+  <div class="bar">
+    <button id="play" class="main">Pause</button>
+    <div class="seg" id="speeds" role="group" aria-label="Simulated time per real second">
+      <button data-s="1">Real time</button><button data-s="10">×10</button><button data-s="60" aria-pressed="true">×60</button><button data-s="300">×300</button>
+    </div>
+    <button id="half">Skip 30 min</button>
+    <button id="nextev">Next event</button>
+    <label class="turn" for="incub">Bitten turn after <select id="incub"><option value="0.1667">10 seconds</option><option value="0.5">30 seconds</option><option value="1" selected>1 minute</option><option value="5">5 minutes</option><option value="20">20 minutes</option><option value="60">1 hour</option><option value="180">3 hours</option><option value="360">6 hours</option><option value="720">12 hours</option></select></label>
+    <span class="grow"></span>
+    <button id="tableb">Log and figures</button>
+    <button id="setb">Set up</button>
+  </div>
+  <div class="low"><div id="chart"><svg id="svg" role="img" aria-label="People in the area over the day, by state"></svg><div id="tip" hidden></div></div>
+  <div id="doing" hidden></div>
+  </div>
+</footer>
+<dialog id="setd">
+  <form id="form">
+    <h2>Set up the outbreak</h2>
+    <p id="origin"></p>
+    <label>Zombie running speed <output id="o-speed"></output><input id="speed" type="range" min="0.8" max="4" step="0.1"></label>
+    <label>Police officers, if they respond <output id="o-police"></output><input id="police" type="range" min="0" max="400" step="10"></label>
+    <h3>What people choose once they know</h3>
+    <div id="mix"></div>
+    <label>Bitten people who isolate themselves <output id="o-iso"></output><input id="iso" type="range" min="0" max="100" step="1"></label>
+    <label class="row"><input id="alert" type="checkbox"> Authorities respond: phone alert, cordon, police</label>
+    <label>Random seed <input id="seed" type="number" min="1" max="99999"></label>
+    <div class="acts"><button type="button" id="defaults">Defaults</button><button type="button" id="cancel">Cancel</button><button class="main">Restart the day</button></div>
+  </form>
+</dialog>
+<dialog id="tabled">
+  <h2>What happened</h2><ol id="log"></ol>
+  <h2>Hour by hour</h2><div class="scroll"><table id="table"></table></div>
+  <h2>How it is modelled</h2>
+  <p>Building outlines, heights, streets and trees come from OpenStreetMap through Overture Maps. OpenStreetMap does not list flats, so the number per building is estimated from footprint, floors and an average flat of 62 m². Buildings with no use tag that look like housing are counted as housing. Each person who sees a zombie, hears a warning or shares a building with one weighs six choices (go home, hide, barricade, leave, fight, warn others) against their situation. People, their daily routines and how the infection behaves are invented. The ground is flat.</p>
+  <div class="acts"><button id="tclose" class="main">Close</button></div>
+</dialog>
+<script src="vendor/three.min.js"></script>
+<script src="vendor/OrbitControls.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/view3d.js"></script>
+<script src="js/map2d.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
