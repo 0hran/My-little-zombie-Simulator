@@ -267,11 +267,11 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
     }
     this.planks.count = n; this.planks.instanceMatrix.needsUpdate = true;
     n = 0;                              // street barricades: cars, bins and planks from wall to wall
-    for (const b of this.sim ? this.sim.walls : []) {
+    for (const b of this.sim ? this.sim.army ? this.sim.walls.concat(this.sim.army) : this.sim.walls : []) {
       const l = Math.hypot(b.bx - b.ax, b.by - b.ay), c = Math.max(1, Math.round(l / 2)); if (b.s < 3 || !this.inStage(b.x, b.y)) continue;
       for (let k = 0; k < c && n < 1500; k++) {
         const u = (k + .5) / c, sc = .25 + b.s / 100 * (.75 + .15 * ((k * 7) % 3));
-        o.position.set(b.ax + (b.bx - b.ax) * u, 0, -(b.ay + (b.by - b.ay) * u)); o.rotation.y = Math.atan2(b.by - b.ay, b.bx - b.ax) + (k % 2 ? Math.PI : 0); o.scale.set(l / c / 2.1, sc, 1); o.updateMatrix(); this.heap.setMatrixAt(n++, o.matrix);
+        o.position.set(b.ax + (b.bx - b.ax) * u, b.h || 0, -(b.ay + (b.by - b.ay) * u)); o.rotation.y = Math.atan2(b.by - b.ay, b.bx - b.ax) + (k % 2 ? Math.PI : 0); o.scale.set(l / c / 2.1, sc, 1); o.updateMatrix(); this.heap.setMatrixAt(n++, o.matrix);
       }
     }
     this.heap.count = n; this.heap.instanceMatrix.needsUpdate = true;

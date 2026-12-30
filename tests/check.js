@@ -103,7 +103,7 @@ if (due()) { // street barricades: built on the quiet side, stop zombies until b
   s.choice[a] = 9; s.node[a] = b.safe; s.mode[a] = Z.WORK; const e0 = s.energy[a]; for (let i = 0; i < 1200 && b.s < 100; i++) { s.t++; s.work(a, 1); if (s.mode[a] !== Z.WORK) break; }
   assert(b.done && s.energy[a] < e0, 'built, and tiring'); const X = p => [b.x + b.ux * p, b.y + b.uy * p];
   assert(s.wallOn(...X(4), ...X(-4)) === b && !s.wallOn(...X(4), ...X(9)), 'crossing');
-  const z = rest[0]; [s.x[z], s.y[z]] = X(3); s.stuck[z] = 0; for (let i = 0; i < 20; i++) s.move(z, ...X(-4), 1); assert((s.x[z] - b.x) * b.ux + (s.y[z] - b.y) * b.uy > 0, 'zombie stopped'); assert(b.s < 100, 'and batters it');
+  const z = rest[0]; [s.x[z], s.y[z]] = X(3); s.stuck[z] = 0; for (let i = 0; i < 20; i++) s.move(z, ...X(-4), 1); assert((s.x[z] - b.x) * b.ux + (s.y[z] - b.y) * b.uy > 0, 'zombie stopped'); assert.equal(b.s, 100, 'and leaves it alone');
   [s.x[k], s.y[k]] = X(3); s.stuck[k] = 0; let over = false; for (let i = 0; i < 200 && !over; i++) { s.move(k, ...X(-4), 1); over = (s.x[k] - b.x) * b.ux + (s.y[k] - b.y) * b.uy < 0; } assert(over, 'people climb over');
   while (b.s > 0) s.batter(b, 5); assert.equal(s.walls.length, 0, 'broken'); console.log('street barricades ok');
 }
@@ -133,7 +133,7 @@ if (due()) { // first day: home; second day: the brave go out, the others do not
   while (s.t < s.second + 21600) { s.step(); if (s.t % 1800 === 0) { const n = count(); if (n[2] > best[2]) best = n; crew = Math.max(crew, s.walls.reduce((a, b) => a + (b.crew || 0), 0)); held = Math.max(held, cops()); } }
   assert(best[2] > 0 && best[0] === 0, 'only the brave: ' + best); assert(crew > 0, 'barricades are manned'); assert(s.marks.has('police') && s.defend && held > 0, 'police hold barricades'); console.log('second day ok', best, 'fighting by bravery,', crew, 'at barricades at most, police holding', held, 'protecting', s.defend);
 }
-if (due()) { // a militia at a barricade kills across it, and zombies wear it down
+if (due()) { // a militia at a barricade kills across it
   const s = new Sim(world, { seed: 3 }), all = s.inside.flat(), q = world.sites.find(b => Math.hypot(b.x, b.y) < 300 && b.w < 14), a = all[0]; s.t = 90000; s.second = 86400; s.setState(all[1], Z.ZOMBIE); s.goOut(all[1], q.to, q.x + q.ux * 90, q.y + q.uy * 90);
   s.goOut(a, q.from, world.nx[q.from], world.ny[q.from]); s.aware[a] = 1; s.choice[a] = Z.GUARD; s.mode[a] = Z.MAN; s.post[a] = s.hold({ s: q, old: null, hold: q.from }); const b = s.post[a]; s.grid(); for (let k = 0; k < 900; k++) { s.t++; s.energy[a] = 90; s.guard(a, 1); } assert(b.s === 100 && b.done, 'built in about 15 minutes'); s.x[all[1]] = q.x + q.ux * 4; s.y[all[1]] = q.y + q.uy * 4; s.grid(); for (let k = 0; k < 4000 && s.state[all[1]] === Z.ZOMBIE && s.state[a] === 0; k++) { s.t++; s.energy[a] = 90; s.guard(a, 1); }
   assert(s.state[all[1]] === Z.DEAD || s.state[a] === Z.BITTEN, 'one of them loses'); console.log('militia ok');
@@ -150,6 +150,42 @@ if (due()) { // traffic: a road lets no more cars through than it can carry, and
   for (const i of folk) if (s.startCar([i], Z.GATE, 0, L.id)) n++; assert.equal(n, 300); let most = 0;
   for (let k = 0; k < 120; k++) { s.t += 5; s.moveCars(5); most = Math.max(most, s.lane[L.id].length); }
   const gone = 300 - s.cars; assert(gone > 0 && gone <= L.flow * s.part * 600 + 2, 'flow'); assert(most <= s.caps[L.id] + 1, 'room'); console.log('traffic ok', gone, 'cars through in ten minutes, at most', most, 'on the road');
+}
+/* a barricade with `n` zombies on the side of `to` and `m` militia behind it, seen from the coarse level */
+const ISO = Z.CHOICES.findIndex(c => /isolate|alone|reveal/i.test(c));
+function gate(n, m, trust = 60) {
+  const s = new Sim(world, { seed: 3 }), l = s.inside.flat().filter(i => i !== s.zero), w = world, q = w.sites.find(b => Math.hypot(b.x, b.y) < 300 && b.w < 14); s.t = 90000; s.second = 86400; s.night = 0;
+  const zs = l.slice(0, n), men = l.slice(500, 500 + m); for (const z of zs) { s.goOut(z, q.to, w.nx[q.to], w.ny[q.to]); s.setState(z, Z.ZOMBIE); s.next[z] = s.step1[z] = q.to; s.stim[z] = s.t; s.place(z); }
+  const b = Object.assign({ site: q, s: 100, t: s.t, done: true, safe: q.from, hold: q.from }, q); s.addWall(b);
+  for (const i of men) { s.goOut(i, q.from, w.nx[q.from], w.ny[q.from]); s.aware[i] = 1; s.know[i] = 1; s.trust[i] = trust; s.choice[i] = Z.GUARD; s.mode[i] = Z.MAN; s.post[i] = b; s.guards.add(i); }
+  return { s, w, q, b, zs, men, other: l.slice(1000), across: () => zs.filter(z => s.state[z] === Z.ZOMBIE && s.loc[z] === Z.STREET && s.wallMap.size && Math.hypot(s.x[z] - b.x, s.y[z] - b.y) < 40 && (s.x[z] - b.x) * b.ux + (s.y[z] - b.y) * b.uy < 0).length };
+}
+if (due()) { // a street barricade: left alone by one zombie or a horde that notices nobody; holds or falls by numbers once they do
+  for (const n of [1, 40]) { const g = gate(n, 0); for (let k = 0; k < 60; k++) { g.s.coarse(10); g.s.assault(10); g.s.t += 10; assert.equal(g.across(), 0, 'nobody through'); } assert.equal(g.b.s, 100, n + ' leave it alone'); }
+  const push = (n, m, secs) => { const g = gate(n, m); g.s.crews(); let k = 0; for (; k < secs && g.b.s >= 10; k += 10) { g.s.grid(); g.s.assault(10); g.s.t += 10; } return [g.b.s, k, g.b.z, g.b.d]; };
+  assert.equal(push(4, 6, 3600)[0], 100, 'more people than zombies: holds'); const few = push(12, 6, 3600), many = push(40, 6, 3600); assert(few[0] < 10 && many[0] < 10 && many[1] < few[1], 'fewer people: falls, sooner the more there are: ' + few + ' / ' + many);
+  const g = gate(3, 0), k = g.other[0]; g.s.goOut(k, g.q.from, g.w.nx[g.q.from], g.w.ny[g.q.from]); for (let t = 0; t < 60; t += 10) { g.s.grid(); g.s.assault(10); g.s.t += 10; } assert(g.b.s < 100, 'they follow someone who crossed'); g.s.goAway(k); for (let t = 0; t < 180; t += 10) { g.s.grid(); g.s.assault(10); g.s.t += 10; } const s0 = g.b.s; for (let t = 0; t < 300; t += 10) { g.s.grid(); g.s.assault(10); g.s.t += 10; } assert.equal(g.b.s, s0, 'and give up when the trail is cold');
+  console.log('hold or fall ok: 12 against 6 falls after', few[1], 's, 40 against 6 after', many[1], 's');
+}
+if (due()) { // who gets over: nobody when trust is low, all but a visible bite otherwise; whoever is inside may leave
+  for (const [trust, want] of [[20, [false, false, true]], [70, [true, false, true]]]) {
+    const { s, w, q, b, other: [a, c, d] } = gate(0, 4, trust); s.crews(); for (const i of [a, c]) s.goOut(i, q.to, w.nx[q.to], w.ny[q.to]); s.goOut(d, q.from, w.nx[q.from], w.ny[q.from]); s.setState(c, Z.BITTEN); s.choice[c] = ISO;
+    assert.deepEqual([a, c, d].map(i => s.lets(i, b)), want, 'trust ' + trust); if (trust > 50) continue;
+    s.aware[a] = 1; s.choice[a] = 1; s.mode[a] = Z.TRAVEL; s.dest[a] = -10 - q.from; s.r = () => .5; let hit = 0; for (let k = 0; k < 60; k++) { const x0 = (s.x[a] - b.x) * b.ux + (s.y[a] - b.y) * b.uy; s.grid(); s.cPerson(a, 10); s.t += 10; if (s.loc[a] !== Z.STREET) break; if (Math.hypot(s.x[a] - b.x, s.y[a] - b.y) < 9 && x0 > 0 && (s.x[a] - b.x) * b.ux + (s.y[a] - b.y) * b.uy < 0) hit++; }
+    assert(s.refusals > 0 && !hit, 'turned away, goes round or shelters');
+  }
+  console.log('trust at the barricade ok');
+}
+if (due()) { // a horde: its core moves as one, those on the outside on their own
+  const s = new Sim(world, { seed: 3 }), w = world, l = s.inside.flat().filter(i => i !== s.zero).slice(0, 100), n = w.nodeAt(0, 0); s.t = 90000; s.second = 86400; for (const z of l) { s.goOut(z, n, w.nx[n], w.ny[n]); s.setState(z, Z.ZOMBIE); s.next[z] = s.step1[z] = n; s.stim[z] = s.t; s.place(z); }
+  s.lastZ = s.t; const far = s.inside.flat().find(i => i !== s.zero), m = w.nodeAt(-4000, 0); s.goOut(far, m, w.nx[m], w.ny[m]); s.cPerson = () => {}; let minds = 0; const zn = s.zNode; s.zNode = function (i, led) { minds++; return zn.call(this, i, led); }; for (let k = 0; k < 15; k++) { s.coarse(20); s.t += 20; } const at = {}; for (const z of l) if (s.loc[z] === Z.STREET) at[s.node[z]] = (at[s.node[z]] || 0) + 1;
+  const top = Math.max(...Object.values(at)), out = Object.values(at).reduce((a, b) => a + b, 0); assert(top >= .5 * out && top < out, 'the core stays together, the rest spreads: ' + JSON.stringify(at)); console.log('hordes ok: largest group', top, 'of', Object.values(at).reduce((a, b) => a + b, 0), 'in the street,', minds, 'decisions');
+}
+if (due()) { // 10,000 infected: the army shuts the Var bridges, for cars, walkers and whoever comes in; the other ways out stay open
+  const s = new Sim(world, { seed: 3, density: 10 }), w = world, west = n => w.nx[n] < -5400 && w.ny[n] < 2000; const near = w.nodeAt(-5300, -3500), walk = v => { for (let k = 0; k < 5000 && !w.isGate[v]; k++) v = w.step(v, Z.GATE); return v; };
+  assert(west(walk(near)), 'open: out over the Var'); s.bites = 999; s.minute(); assert(!s.army, 'not yet'); s.bites = 1000; s.minute(); assert.equal(s.army.length, 3, 'three road bridges');
+  const v = walk(near); assert(w.isGate[v] && !west(v), 'on foot by another way'); const T = s.roadsTo(Z.GATE); let n = 0; for (const l of w.links) if (T.next[l.id] >= 0 && !s.sealed[l.id]) { n++; assert(!s.sealed[T.next[l.id]], 'no car sent to the Var'); } assert(n > 1000);
+  new Sim(world, { seed: 3, density: 10 }); assert(west(walk(near)), 'a new run starts with open bridges'); console.log('Var bridges ok');
 }
 if (due()) { // once hidden at home: out only for food, to leave the city or to join the militia, unless zombies are inside
   const s = new Sim(world, { seed: 2 }), at = new Uint8Array(s.N), bad = {}; let left = 0;

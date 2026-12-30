@@ -129,6 +129,16 @@ class World {
     if (left) heads.fill(-1);
     return table;
   }
+  /* The crossings of the Var, on the western edge: Pont Napoléon III by the sea, the motorway, and the M6202 bis. Shut or open again. */
+  shutVar(shut) {
+    if (!this.varLinks) {
+      const west = n => this.nx[n] < -5400 && this.ny[n] < 2000; this.allExits = this.exits; this.varGates = this.exits.filter(west); this.varIn = new Set(this.entries.filter(l => west(this.links[l].a)));
+      this.varLinks = this.links.filter(l => (l.exit && west(l.b)) || this.varIn.has(l.id)).map(l => l.id); this.varShut = false;
+    }
+    if (shut === this.varShut) return; this.varShut = shut;
+    for (const g of this.varGates) this.isGate[g] = shut ? 0 : 1; this.exits = shut ? this.allExits.filter(g => !this.varGates.includes(g)) : this.allExits;
+    this.tables.delete(GATE); this.full.delete(GATE);
+  }
   far(z, all) {
     let t = this.tables.get(z);
     if (!t || (all && !this.full.has(z))) {

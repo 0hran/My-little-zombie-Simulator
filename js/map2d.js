@@ -75,7 +75,7 @@ class Map2D {
       const L = sw.links[l], u = sim.lane[l].length / sim.caps[l]; if (u < .3 || !seen(L.x, L.y, 400)) continue;
       g.strokeStyle = u > .85 ? '#ff4d3a' : u > .55 ? '#ff8f3a' : '#ffc95a'; g.lineWidth = Math.max(1.7 * pr / k, 4); g.stroke(this.linkPath(l));
     }
-    for (const b of sim.walls) if (b.s >= 10 && seen(b.x, b.y, 30)) for (const [c, q] of [['#1c1422', 7], [b.done ? '#ffe14a' : '#ffe14a90', 4]]) { const z = Math.min(1, .35 + this.k); g.strokeStyle = c; g.lineWidth = Math.max(q * z * pr / k, q / 2); g.beginPath(); g.moveTo(b.ax, b.ay); g.lineTo(b.bx, b.by); g.stroke(); }
+    for (const b of sim.walls) if (b.s >= 10 && seen(b.x, b.y, 30)) for (const [c, q] of [['#1c1422', 7], [b.z > b.d && sim.t - b.hit < 90 ? '#ff4d3a' : b.done ? '#ffe14a' : '#ffe14a90', 4]]) { const z = Math.min(1, .35 + this.k); g.strokeStyle = c; g.lineWidth = Math.max(q * z * pr / k, q / 2); g.beginPath(); g.moveTo(b.ax, b.ay); g.lineTo(b.bx, b.by); g.stroke(); }
     if (selected >= 0) { g.strokeStyle = '#ffd9a8'; g.lineWidth = 4 * pr / k; g.stroke(this.shape(selected)); }
     g.setTransform(1, 0, 0, 1, 0, 0);
     if (this.k > .45) { const t = sim.focus ? sim.t + alpha : sim.lastCoarse + slide * sim.coarseDt, s = Math.max(2.4 * pr, 2 * k); g.fillStyle = '#f4ebe4'; for (const l of sim.onRoad) { const L = sw.links[l]; if (seen(L.x, L.y, L.len)) for (let q = 0; q < sim.lane[l].length; q++) { const p = sim.along(L, sim.carAt(l, q, t)); g.fillRect(tx + (p[0] + p[3] * 1.8) * k - s / 2, ty - (p[1] - p[2] * 1.8) * k - s / 2, s, s); } }
@@ -88,6 +88,9 @@ class Map2D {
       g.lineWidth = 2.5 * pr; g.fillStyle = '#1c1422'; g.beginPath(); g.arc(x, y, R + 1.5 * pr, 0, 7); g.fill();
       g.strokeStyle = '#ffd9a8'; g.beginPath(); g.arc(x, y, R, -Math.PI / 2, -Math.PI / 2 + 6.283 * Math.min(1, sim.shelf(i) / sim.shelfMax[i])); g.stroke();
     }
+    for (const b of sim.army || []) {                                     // bridges held by the army: a bar across the road
+      const x = tx + b.x * k, y = ty - b.y * k, l = Math.max(7 * pr, 9 * k) / 9, dx = (b.bx - b.ax) / 2 * l, dy = -(b.by - b.ay) / 2 * l; for (const [c, q] of [['#1c1422', 8], ['#f4ebe4', 4.5]]) { g.strokeStyle = c; g.lineWidth = q * pr; g.beginPath(); g.moveTo(x - dx, y - dy); g.lineTo(x + dx, y + dy); g.stroke(); }
+    }
     const X = i => tx + sim.x[i] * k, Y = i => ty - sim.y[i] * k, font = q => { g.font = `600 ${q * pr}px Barlow,system-ui,sans-serif`; }, taken = [];
     const word = (t, x, y, q, c, must) => { font(q); const l = g.measureText(t).width / 2 + 3 * pr, r = [x - l, y - q * pr, x + l, y + 4 * pr]; if (!must && taken.some(o => o[0] < r[2] && o[2] > r[0] && o[1] < r[3] && o[3] > r[1])) return; taken.push(r); g.strokeStyle = '#1c1422d8'; g.lineWidth = 4 * pr; g.strokeText(t, x, y); g.fillStyle = c; g.fillText(t, x, y); };
     g.textAlign = 'center'; g.lineJoin = 'round';
@@ -97,6 +100,7 @@ class Map2D {
       g.fillStyle = s.shut ? '#8c7f8a' : '#f4ebe4'; g.strokeStyle = '#1c1422'; g.lineWidth = 2 * pr; g.fillRect(x - R, y - R, 2 * R, 2 * R); g.strokeRect(x - R, y - R, 2 * R, 2 * R);
       if (n > 20 || s.shut || this.k > .15) word(s.name.replace(/^Nice /, '') + (s.shut ? ': closed' : n > 20 ? `: ${n.toLocaleString('en')} waiting` : ''), x, y + 17 * pr, 13, '#f4ebe4', n > 20);
     }
+    if (sim.army && this.k > .06) for (const b of sim.army) if (seen(b.x, b.y, 0)) word('Closed by the army', tx + b.x * k, ty - b.y * k - 12 * pr, 13, '#f4ebe4');
     for (const [t, x, y] of AREAS) if (seen(x, y, 0)) word(t, tx + x * k, ty - y * k, 14, '#f4ebe4');
     if (seen(-900, -1400, 0)) word('Baie des Anges', tx - 900 * k, ty + 1400 * k, 14, '#9cc3dc');
     g.textAlign = 'left';
