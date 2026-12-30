@@ -57,6 +57,7 @@ const DEFAULTS = {
   shootAt: 5000,        // dead, for the whole population, before police and soldiers are ordered to use their guns
   tramEnd: 10000,       // infected, for the whole population, before the trams stop running, 0 = never
   garrison: 2,          // soldiers in each town around Nice once it shuts itself off, in % of its people, and at least one at every barricade
+  firemen: true,        // firefighters fetch people who are ill and take them to hospital, see care.js
   swim: false,          // zombies walk under water: closed bridges, islands and the sea between two regions do not stop them
   rescue: 3,            // days after the first zombie when ships come to rescue people from the beaches, 0 = never
   lie: 3,               // days after turning when zombies with nothing to hunt lie down in the street, 0 = never
@@ -230,7 +231,7 @@ class Sim {
       const a = this.r() * 6.283, rad = Math.sqrt(this.r());
       this.ox[i] = Math.cos(a) * rad; this.oy[i] = Math.sin(a) * rad; this.outer[i] = rad * rad;           // 0 in the middle of a crowd, 1 at its edge
     }
-    this.count = [N, 0, 0, 0]; this.setupTraffic(); this.setupLines(); this.setupCommand();
+    this.count = [N, 0, 0, 0]; this.setupTraffic(); this.setupLines(); this.setupCommand(); this.setupCare();
     for (let i = 0; i < n; i++) if (this.home[i] >= 0) this.enter(i, this.home[i], this.homeUnit[i]);
     this.daily();
   }
@@ -251,7 +252,7 @@ class Sim {
   note(i, text) { const d = this.diaries.get(i); if (d) { d.push({ t: this.t, text }); if (d.length > 300) d.splice(1, 1); } }
   bname(b) { return b >= 0 && this.w.d.buildings[b].n || 'an unnamed building'; }
   shopName(b) { const f = this.w.d.buildings[b].food; return f && f[0][1] || (f ? 'a ' + f[0][0] : 'a restaurant kitchen at ' + this.bname(b)); }
-  where(i) { return this.loc[i] === GROUND ? 'Lying in the street' : this.loc[i] === AWAY ? 'Out of the city' : this.loc[i] === VEHICLE ? (this.veh[i] ? 'In a car' : this.on[i] ? this.w.lines[this.on[i].l].kind ? 'On a ' + this.kindOf(this.w.lines[this.on[i].l]) : 'On ' + this.w.lines[this.on[i].l].name.replace('T', 't') : 'On the bus') : this.loc[i] === STREET ? 'In the street' : this.bld[i] === this.home[i] ? 'At home' : 'Inside ' + this.bname(this.bld[i]); }
+  where(i) { return this.loc[i] === GROUND ? 'Lying in the street' : this.loc[i] === AWAY ? 'Out of the city' : this.loc[i] === VEHICLE ? (this.rig.has(i) ? this.rideOf(i) : this.veh[i] ? 'In a car' : this.on[i] ? this.w.lines[this.on[i].l].kind ? 'On a ' + this.kindOf(this.w.lines[this.on[i].l]) : 'On ' + this.w.lines[this.on[i].l].name.replace('T', 't') : 'On the bus') : this.loc[i] === STREET ? 'In the street' : this.bld[i] === this.home[i] ? 'At home' : 'Inside ' + this.bname(this.bld[i]); }
 
   /* ---------------- the ordinary day ---------------- */
   makePlan(i, day) {
@@ -429,7 +430,7 @@ class Sim {
   lethality() { let s = 0, n = 0; for (let i = 0; i < this.N; i++) if (this.state[i] === ZOMBIE) { s += this.strain[i]; n++; } return n ? this.meanStrain = s / n : this.meanStrain === undefined ? this.o.lethal / 100 : this.meanStrain; }
   dies(i) {                           // of the bite, without rising
     this.killed++; this.note(i, 'Dies of the bite and does not rise'); this.once('dies', 'mark', 'First person who dies of a bite and does not rise', this.x[i], this.y[i]);
-    if (this.loc[i] === VEHICLE && this.veh[i]) this.bail(this.veh[i], `${this.name[i]} dies in the car, everyone gets out`); this.turnAt[i] = Infinity; this.choice[i] = 0; this.errand[i] = 0; this.destroy(i);
+    if (this.loc[i] === VEHICLE && this.veh[i]) this.bail(this.veh[i], `${this.name[i]} dies in the car, everyone gets out`); else if (this.rig.has(i)) this.offRig(i); this.turnAt[i] = Infinity; this.choice[i] = 0; this.errand[i] = 0; this.destroy(i);
   }
   setState(i, s) {
     const old = this.state[i];
@@ -442,10 +443,10 @@ class Sim {
     if (i !== this.zero && this.r() < this.strain[i]) return this.dies(i);
     let ride = null, aboard = false;                                                             // in a car or on a bus: whoever sits next to them is in trouble
     if (this.loc[i] === VEHICLE) {
-      const c = this.veh[i]; if (this.on[i]) aboard = true; else if (c) ride = this.bail(c, `${this.name[i]} turns in the car, everyone gets out`).filter(k => k !== i);
+      const c = this.veh[i]; if (this.on[i]) aboard = true; else if (this.rig.has(i)) ride = this.crash1(i); else if (c) ride = this.bail(c, `${this.name[i]} turns in the car, everyone gets out`).filter(k => k !== i);
       else { const n = this.w.nodeAt(this.x[i], this.y[i]); this.goOut(i, n, this.w.nx[n], this.w.ny[n]); }
     }
-    const shut = this.choice[i] === ISOLATE && this.loc[i] === INSIDE;
+    const shut = this.choice[i] === ISOLATE && this.loc[i] === INSIDE && !this.w.wards.has(this.bld[i]);
     if (this.loc[i] === INSIDE && this.unit[i] >= 0) for (const k of this.inside[this.bld[i]]) if (k !== i && this.unit[k] === this.unit[i] && this.state[k] <= BITTEN) {
       this.trust[k] = this.clamp(this.trust[k] - 20); this.note(k, `${this.name[i]} turns beside them. Trusts people less`);
     }
@@ -854,7 +855,7 @@ class Sim {
     }
     if (!this.panic && this.bites >= this.o.alarm * (this.warnedBy ? .1 : 1) * this.o.density / 100 && this.bites) { this.log('alert', `${this.bites.toLocaleString('en')} people bitten: now the whole city knows`); this.alarm(); }
     if (this.o.army && !this.army && this.bites >= this.o.army * this.o.density / 100) { this.closeVar(); if (!this.teams) this.deploy(); }
-    if (this.teams) this.army1(); this.frontier(); this.threshold(); this.bulletin(); if (this.t % 600 === 0) { this.census(); this.settleDown(); }
+    this.care(); if (this.teams) this.army1(); this.frontier(); this.threshold(); this.bulletin(); if (this.t % 600 === 0) { this.census(); this.settleDown(); }
     if (t < this.panicAt + 2800) for (let i = 0; i < this.people; i++) if (this.wake[i] <= t) { this.wake[i] = Infinity; this.warned(i); }
     if (t >= this.sealAt) this.once('seal', 'alert', 'Cordon closed, nobody comes in');
     if (t >= this.policeAt && !this.marks.has('police') && this.cops) this.policeIn();
@@ -1923,5 +1924,5 @@ const CATCH = .03;                     // coarse level: chance per second and zo
 
 const World = (typeof module !== 'undefined' && module.exports ? require('./world.js') : root.ZWorld).World;
 const api = { World, Sim, DEFAULTS, DAY, HUMAN, BITTEN, ZOMBIE, DEAD, INSIDE, STREET, AWAY, TRAVEL, LINGER, FLEE, DOWN, WANDER, CHASE, PATROL, ROAM, LOOK, WORK, BLOCK, PLATFORM, MAN, GUARD, ESCAPE, HIDE, GATE, VEHICLE, CHOICES, FACTS, BITE, SOUND, CROWD, FOODWAYS, ROAD: (typeof module !== 'undefined' && module.exports ? require('./world.js') : root.ZWorld).ROAD };
-if (typeof module !== 'undefined' && module.exports) { module.exports = api; require('./traffic.js'); require('./transit.js'); require('./army.js'); require('./command.js'); require('./boats.js'); require('./regions.js'); } else root.ZSim = api;
+if (typeof module !== 'undefined' && module.exports) { module.exports = api; require('./traffic.js'); require('./transit.js'); require('./army.js'); require('./command.js'); require('./boats.js'); require('./care.js'); require('./regions.js'); } else root.ZSim = api;
 })(typeof self !== 'undefined' ? self : this);

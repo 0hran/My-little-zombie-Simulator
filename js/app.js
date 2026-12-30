@@ -38,12 +38,12 @@ function ready(s) {
 let noted = 0; function note(t) { $('hint').hidden = false; $('hint').textContent = t; clearTimeout(noted); noted = setTimeout(() => { $('hint').hidden = !armed && !aimed; }, 7000); }
 /* ---- countermeasures ---- */
 let aimed = '';                        // an order that waits for a place on the map
-const AIM = { area: 'Click the place that soldiers should secure.', wall: 'Click the street to block.', food: 'Click where the helicopter should drop food.', build: 'Click the street to block. The dots show where it is easiest.' }, WHY = { nobody: 'There are no soldiers in this run.', nowhere: 'There is no street here.', dead: 'This is a dead neighbourhood: soldiers do not go in.', none: 'Nothing can be done here.', busy: 'Nobody is free for this now.', away: 'This person cannot do it now.', far: 'That street is out of reach.', stands: 'A barricade already stands there.' };
+const AIM = { people: 'Click the street or the building where they should appear.', area: 'Click the place that soldiers should secure.', wall: 'Click the street to block.', food: 'Click where the helicopter should drop food.', build: 'Click the street to block. The dots show where it is easiest.' }, WHY = { nobody: 'There are no soldiers in this run.', nowhere: 'There is no street here.', dead: 'This is a dead neighbourhood: soldiers do not go in.', none: 'Nothing can be done here.', busy: 'Nobody is free for this now.', away: 'This person cannot do it now.', far: 'That street is out of reach.', stands: 'A barricade already stands there.' };
 const aim = w => { arm(false); aimed = w; map.sites = w === 'wall' || w === 'build'; clearTimeout(noted); $('hint').hidden = !w; $('hint').textContent = AIM[w] || ''; $('maph').textContent = AIM[w] || 'Click the map to show that place in 3D'; if (w && innerWidth <= 800) $('map').scrollIntoView({ block: 'center' }); };
 async function order(what, x, y) { const r = await link.call('order', what, x, y); commands(); refresh(); if (AIM[what]) { if (r === true) aim(''); note(r === true ? 'The order is given.' : WHY[r] || 'Not possible.'); } link.call('keep'); }
 let builder = -1;                      // the person who will build the barricade
 function place(x, y) {
-  if (!aimed) return false; if (aimed !== 'build') { order(aimed, x, y); return true; }
+  if (!aimed) return false; if (aimed === 'people') { addHere(x, y); return true; } if (aimed !== 'build') { order(aimed, x, y); return true; }
   link.call('build', builder, x, y).then(r => { if (r === true) aim(''); note(r === true ? `${sim.name[builder]} sets off to block that street.` : WHY[r] || 'Not possible.'); refresh(); }); return true;
 }
 function askBuild(i) {                 // the viewer picks the street on the map, or on the ground in 3D
@@ -51,7 +51,7 @@ function askBuild(i) {                 // the viewer picks the street on the map
   aim('build'); map.show(sim.x[i], sim.y[i], Math.min($('cv').clientWidth || 500, $('cv').clientHeight || 500) / 700);
 }
 /* ---- the news feed ---- */
-const VOICE = { 'City hall': '#ffd9a8', Police: '#4a8fe0', Army: '#8ae64a', Transport: '#7fe3e0', Neighbours: '#ffe14a', Witness: '#e0559a', 'Other regions': '#c9a6ff' }; let only = '';
+const VOICE = { 'City hall': '#ffd9a8', Police: '#4f9dff', Army: '#4fd86a', Transport: '#7fe3e0', Firefighters: '#ff6a5c', Neighbours: '#ffe14a', Witness: '#e0559a', 'Other regions': '#a9b8c6' }; let only = '';
 function news(open) { document.body.classList.toggle('news', open); $('feedb').setAttribute('aria-pressed', open); feed.at = -1; if (open) { feed(); if (innerWidth <= 800) $('feed').scrollIntoView(); } }
 function feed() {
   if (!document.body.classList.contains('news')) return; const l = sim.posts, key = (l.length ? l.at(-1).t + l.at(-1).text : '') + l.length + only; if (feed.at === key) return; feed.at = key;
@@ -71,6 +71,7 @@ function commands() {
   const html = `<section><h3>People</h3>` + row('Warn the whole city', m.alarm ? 'Everyone has been warned.' : 'People go home and hide. The police are called.', m.alarm ? 'Done' : 'Warn everyone', 'alarm', m.alarm) +
     row('Curfew', m.curfew ? 'In force. People with little trust ignore it.' : 'No more school, work or outings. People with little trust ignore it.', m.curfew ? 'End the curfew' : 'Start the curfew', m.curfew ? 'curfew-off' : 'curfew-on') +
     row('Food by helicopter', m.food ? `The helicopter is back in ${Math.ceil(m.food / 3600)} h.` : 'Five days of food for everybody at home within 250 m. Very loud.', 'Choose the place', 'food', m.food > 0) +
+    row('Firefighters', !m.firemen ? 'They stay at the fire station by your order.' : `They take the bitten to hospital. ${num(m.care.trucks)} fire engines, ${num(m.care.out)} on a call. Taken to hospital: ${num(m.care.fetched)}. Crews lost: ${num(m.care.lost)}.${m.care.overrun ? ` Hospitals overrun: ${m.care.overrun} of ${m.care.hospitals}.` : ''}`, m.firemen ? 'Keep them in' : 'Send them out again', m.firemen ? 'fire-stop' : 'fire-run') +
     `</section><section><h3>Roads, trains and boats</h3>` + row(P.roads ? 'Close every road out of Nice' : 'Close every road out of the region', m.closed ? P.roads || 'Closed. Nobody gets in or out by road, and the boats to the islands stop.'.replace(world.boats.length ? '' : ', and the boats to the islands stop', '') : (P.roads ? P.roads.replace('Closed: t', 'T') : 'Every road and path that leaves the map.') + ' Nobody gets in or out by road.', m.closed ? 'Done' : 'Close the roads', 'close', m.closed) +
     row('Trains', m.rail ? 'They run and can carry the infection.' + (m.blocked.length ? ` Blocked by an infested train: ${m.blocked.join(', ')}.` : '') : 'Stopped by your order.', m.rail ? 'Stop them' : 'Let them run', m.rail ? 'trains-stop' : 'trains-run') +
     (world.lines.some(l => !l.kind) ? row('Trams', m.tram ? 'They run and can carry the infection.' + (m.tramEnd ? ` They stop by themselves after ${num(m.tramEnd)} infected.` : '') : 'They do not run.', m.tram ? 'Stop them' : 'Let them run', m.tram ? 'trams-stop' : 'trams-run') : '') +
@@ -122,7 +123,7 @@ function chase() {                    // where the action is
 function stats() {
   const h = sim.sums.tally, o = sim.out;
   $('clock').textContent = stamp(sim.t);
-  $('stats').innerHTML = [['Healthy in the city', h.safe, 'var(--alive)'], ['Of whom know', h.know, '#ffffff'], ['Bitten', h.bitten, 'var(--bitten)'], ['Zombies', h.zombies, 'var(--zombie)'], ['Died of a bite for good', h.killed, '#8c7f8a'], ['Zombies gone', h.dead, '#8c7f8a'], ['Starved', h.starved, '#8c7f8a'], ['Got out of the city', o.car + o.train + o.foot + (o.boat || 0) + (o.rescued || 0), '#bcaebb'], ['Days of food in shops, each', Math.round(h.shelves / Math.max(1, h.safe + h.bitten)), 'var(--sun)']]
+  $('stats').innerHTML = [['Healthy in the city', h.safe, 'var(--alive)'], ['Of whom know', h.know, 'var(--alive)'], ['Bitten', h.bitten, 'var(--bitten)'], ['Zombies', h.zombies, 'var(--zombie)'], ['Died of a bite for good', h.killed, '#8c7f8a'], ['Zombies gone', h.dead, '#8c7f8a'], ['Starved', h.starved, '#8c7f8a'], ['Got out of the city', o.car + o.train + o.foot + (o.boat || 0) + (o.rescued || 0), '#bcaebb'], ['Days of food in shops, each', Math.round(h.shelves / Math.max(1, h.safe + h.bitten)), 'var(--sun)']]
     .map(([n, v, c]) => `<div><dt><i style="background:${c}"></i>${n}</dt><dd>${num(v)}</dd></div>`).join('');
 }
 function doing() {
@@ -223,11 +224,11 @@ $('cast').addEventListener('pointerdown', e => {      // the strip is redrawn of
 });
 $('cast').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.i) { select(-1, +e.target.dataset.i); cast(); } });
 function person(el) {
-  const i = who, q = sim.cards.get(i); if (!q) { el.hidden = true; return; }      // comes with the next answer
+  const i = who, q = sim.cards.get(i); if (naming === i && $('rn')) return; if (!q) { el.hidden = true; return; }      // comes with the next answer
   const s = q.state, b = world.d.buildings, at = q.loc === Z.INSIDE ? 'inside ' + (b[q.bld].n || 'a building') : q.loc === Z.AWAY ? 'out of the city' : q.loc === Z.VEHICLE ? q.where.toLowerCase() : 'in the street';
   const kind = ['Resident', 'Hotel guest', 'Lives outside the city, here for the day', 'Police officer', 'Soldier'][sim.kind[i]], state = ['Healthy', 'Bitten', 'Zombie', 'Dead'][s], on = sim.diaries.has(i), top = el.scrollTop;
   const can = s <= 1 && sim.kind[i] < 3 && q.loc !== Z.AWAY, opt = s === 0 ? [1, 2, 3, 11, 9, 10, 4, 5, 6] : [8, 7, 3, 9, 10, 4, 5, 6];
-  el.innerHTML = '<button class="x" aria-label="Close">✕</button><h2></h2><p class="k"></p><p class="c"></p>' + (s <= 1 ? '<div class="bars">' + [['Energy', q.energy, Math.round(q.energy)], ['Cardio', q.cardio, Math.round(q.cardio)], ['Trust', q.trust, Math.round(q.trust)], ['Bravery', q.brave, Math.round(q.brave)], [sim.home[i] >= 0 ? 'Food at home' : 'Food', q.food * 10, `${q.food.toFixed(1)} days`], ['Missed meals', q.hunger / q.limit * 100, `${q.hunger.toFixed(1)} days`]].map(([n, v, t]) => `<span>${n}</span><i><b style="width:${Math.min(100, v)}%"></b></i><span>${t}</span>`).join('') + '</div>' : '') + `<div class="opts"><button data-follow aria-pressed="${cam === i}">${cam === i ? 'Stop following' : 'Follow with camera'}</button><button data-track>${on ? 'Stop tracking' : 'Track this person'}</button>${s === 0 && q.loc !== Z.AWAY ? '<button data-virus class="virus">Give them the virus</button>' : ''}</div>` + (can ? '<p style="margin-top:12px"><b>Choose for them</b></p><div class="opts">' + opt.filter(c => c !== 1 || sim.home[i] >= 0).map(c => `<button data-c="${c}" aria-pressed="${q.choice === c}">${Z.CHOICES[c]}</button>`).join('') + '</div>' : '') + (on ? '<ol class="diary"></ol>' : '');
+  el.innerHTML = '<button class="x" aria-label="Close">✕</button><h2></h2><p class="k"></p><p class="c"></p>' + (s <= 1 ? '<div class="bars">' + [['Energy', q.energy, Math.round(q.energy)], ['Cardio', q.cardio, Math.round(q.cardio)], ['Trust', q.trust, Math.round(q.trust)], ['Bravery', q.brave, Math.round(q.brave)], [sim.home[i] >= 0 ? 'Food at home' : 'Food', q.food * 10, `${q.food.toFixed(1)} days`], ['Missed meals', q.hunger / q.limit * 100, `${q.hunger.toFixed(1)} days`]].map(([n, v, t]) => `<span>${n}</span><i><b style="width:${Math.min(100, v)}%"></b></i><span>${t}</span>`).join('') + '</div>' : '') + `<div class="opts"><button data-follow aria-pressed="${cam === i}">${cam === i ? 'Stop following' : 'Follow with camera'}</button><button data-name>Rename</button><button data-track>${on ? 'Stop tracking' : 'Track this person'}</button>${s === 0 && q.loc !== Z.AWAY ? '<button data-virus class="virus">Give them the virus</button>' : ''}</div>` + (can ? '<p style="margin-top:12px"><b>Choose for them</b></p><div class="opts">' + opt.filter(c => c !== 1 || sim.home[i] >= 0).map(c => `<button data-c="${c}" aria-pressed="${q.choice === c}">${Z.CHOICES[c]}</button>`).join('') + '</div>' : '') + (on ? '<ol class="diary"></ol>' : '');
   el.querySelector('h2').textContent = `${sim.name[i]}, ${q.age}`;
   if (on) el.querySelector('.diary').replaceChildren(...sim.diaries.get(i).slice(-14).reverse().map(e => { const li = document.createElement('li'), t = document.createElement('time'); t.textContent = stamp(e.t); li.append(t, e.text); return li; }));
   el.scrollTop = top;
@@ -242,10 +243,18 @@ $('bld').addEventListener('click', e => {
   if (c && who >= 0) { link.call('choose', who, +c.dataset.c).then(refresh); return; }
   if (e.target.closest('.x')) select(-1);
   if (e.target.closest('[data-virus]')) { infect(who); return; }
+  if (e.target.closest('[data-name]')) { rename(who); return; }
   const f = e.target.closest('[data-p]'); if (f) pickPerson(+f.dataset.p);
 });
 const pickPerson = p => { if (armed && sim.state[p] === 0) infect(p); else select(-1, p); };
+let naming = -1;                       // whose name is being typed
+function rename(i) {
+  const h = $('bld').querySelector('h2'), f = document.createElement('form'), q = document.createElement('input'), b = document.createElement('button'); naming = i; f.id = 'rn'; q.type = 'text'; q.maxLength = 40; q.value = sim.name[i]; q.setAttribute('aria-label', 'New name'); b.textContent = 'Save'; b.className = 'main'; f.append(q, b); h.replaceWith(f); q.focus(); q.select();
+  const end = () => { naming = -1; f.remove(); refresh(); }; q.onkeydown = e => { if (e.key === 'Escape') end(); };
+  f.onsubmit = async e => { e.preventDefault(); const name = await link.call('rename', i, q.value); if (name) sim.name[i] = name; end(); link.call('keep'); };
+}
 function select(i, p = -1) {
+  naming = -1;
   selected = i; who = p; if (d3) d3.chosen = p >= 0 ? p : cam;
   if (p >= 0 && cam < 0 && d3 && sim.loc[p] !== Z.AWAY) { setFollow(false); look(sim.x[p], sim.y[p], 40, true); }      // one look; the button keeps following
   shares(); panel(); if (i >= 0 || p >= 0) link.call('sync').then(refresh); }
@@ -294,6 +303,47 @@ $('fp').onclick = () => { followPerson(-1); panel(); };
 const visit = (x, y) => { followPerson(-1); setFollow(false); const s = world.stage; if (Math.max(Math.abs(x - s.x), Math.abs(y - s.y)) > 180) stage(x, y); if (d3) d3.focus(x, y, 190); };
 $('area').onchange = e => { const a = AREAS[+e.target.value]; if (e.target.value !== '') { visit(a[1], a[2]); $('where').textContent = a[0]; } };
 $('fit').onclick = () => map.fit();
+/* ---- find a place ---- */
+const plain = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[’'-]/g, ' ').replace(/\s+/g, ' ').trim();
+function book() {                      // every name on the map of this region, made at the first search: [plain name, name, what, x, y, rank]
+  if (book.of === world) return book.l; const L = [], S = ZSpots[world.place.id], add = (n, what, x, y, r) => { if (n) L.push([plain(n), n, what, x, y, r]); }, B = world.d.buildings, roads = new Map(); book.of = world; book.l = L; book.homes = [];
+  for (const [l, what, also] of [[world.hospitals, 'hospital', 'hopital hospital '], [world.firehouses, 'fire station', 'caserne de pompiers fire station ']]) for (const q of l) { const n = what === 'hospital' ? q.name : 'Fire station ' + q.name; add(n, what, q.x, q.y, 0); L.push([also + plain(q.name), n, what, q.x, q.y, 0]); } for (const [n, x, y] of world.areas) add(n, 'area', x, y, 0); (world.towns || []).forEach((n, t) => { if (t && world.townMid[t]) add(n, 'commune', ...world.townMid[t], 0); });
+  for (const s of sim.stations) add(s.name, s.port === 1 ? 'port' : s.port ? 'beach' : 'station', s.x, s.y, 0); for (const [n, x, y, what] of S.places) add(n, what, x, y, /museum|sight|stadium|marina|town|village|neigh/.test(what) ? 1 : 2);
+  B.forEach((b, i) => { const at = b.a || (/^\d/.test(b.n || '') ? b.n : ''), road = at.replace(/^\d+\s*(bis|ter|quater|[a-z](?=\s))?\s*/i, ''); if (at) { book.homes.push([plain(at), at, 'address', b.x, b.y, 4, i]); const l = roads.get(road); l ? l.push(b) : roads.set(road, [b]); } if (b.n && b.n !== at) add(b.n, b.k === 'hotel' ? 'hotel' : 'building', b.x, b.y, 2); for (const f of b.food || []) if (f[1] && f[1] !== b.n) add(f[1], 'food shop', b.x, b.y, 3); });
+  for (const [n, l] of roads) { const x = l.reduce((a, b) => a + b.x, 0) / l.length, y = l.reduce((a, b) => a + b.y, 0) / l.length, m = l.reduce((a, b) => Math.hypot(b.x - x, b.y - y) < Math.hypot(a.x - x, a.y - y) ? b : a); add(n, 'street', m.x, m.y, 2); }
+  return L;
+}
+function search(text) {
+  const q = plain(text), out = [], seen = new Set(); if (q.length < 2) return []; const words = q.split(' '), test = (l, extra) => { for (const e of l) { let s = 9; if (e[0] === q) s = 0; else if (e[0].startsWith(q)) s = 1; else if ((' ' + e[0]).includes(' ' + q)) s = 2; else if (words.every(w => (' ' + e[0]).includes(' ' + w))) s = 3; else if (q.length > 3 && e[0].includes(q)) s = 4; else if (q.length > 3 && e[2].startsWith(q)) s = 4; if (s < 9) out.push([s * 2 + e[5] + extra, e]); } };
+  test(book(), 0); if (/\d/.test(q)) test(book.homes, 0); if (q.length > 2) { let n = 0; for (const i of sim.diaries.keys()) if (plain(sim.name[i]).includes(q)) { out.push([-1, [q, sim.name[i], 'person you track', 0, 0, 0, i]]); seen.add(i); } for (let i = 0; i < sim.N && n < 6; i++) if (!seen.has(i) && sim.name[i].length >= q.length && plain(sim.name[i]).startsWith(q)) { n++; out.push([3 + n * .1, [q, sim.name[i], ['healthy', 'bitten', 'zombie', 'dead'][sim.state[i]] + ' person', 0, 0, 0, i]]); } }
+  const got = new Set(); return out.sort((a, b) => a[0] - b[0] || a[1][1].length - b[1][1].length).map(o => o[1]).filter(e => { const k = /person/.test(e[2]) ? e[6] : e[1] + '|' + Math.round(e[3] / 400) + '|' + Math.round(e[4] / 400); if (got.has(k)) return false; got.add(k); return true; }).slice(0, 12);
+}
+let hits = [];
+function results() {
+  const q = $('findq').value; hits = search(q); const box = $('findl');
+  if (!hits.length) { const p = document.createElement('p'); p.textContent = plain(q).length < 2 ? 'Landmarks, areas, communes, streets, addresses, stations, ports, beaches, shops, hospitals, fire stations, and people by name.' : 'Nothing with this name in this region.'; box.replaceChildren(p); return; }
+  box.replaceChildren(...hits.map(([, n, what, x, y], k) => { const b = document.createElement('button'), s = document.createElement('span'), near = /person/.test(what) ? '' : Map2D.area(x, y); b.type = 'button'; b.dataset.k = k; s.textContent = what[0].toUpperCase() + what.slice(1) + (near && near !== n ? `, ${near}` : ''); b.append(n, s); return b; }));
+}
+function goTo([, n, what, x, y, , i]) {
+  sheet(''); if (/person/.test(what)) { map.found = null; if (sim.loc[i] === Z.AWAY) { select(-1, i); note(`${n} is not in the city now.`); return; } x = sim.x[i]; y = sim.y[i]; visit(x, y); map.show(x, y, 1); select(-1, i); return; }
+  const wide = /area|commune|town|village|neighbourhood|hill/.test(what); map.found = { n, x, y }; map.show(x, y, wide ? .25 : .8); visit(x, y); $('where').textContent = n; if (what === 'address' && i >= 0) select(i);
+  if (!sim.sums.measures.open[world.town[world.nodeAt(x, y)]]) note(`${n} is not on the map yet: use “Add a commune” from day 2.`);
+}
+function sheet(id) { for (const k of ['find', 'addp']) $(k).hidden = k !== id; $('findb').setAttribute('aria-expanded', id === 'find'); $('addb').setAttribute('aria-expanded', id === 'addp'); if (id) { $('regs').hidden = $('wide').hidden = true; aim(''); } }
+$('findb').onclick = () => { const on = $('find').hidden; sheet(on ? 'find' : ''); map.found = null; if (on) { results(); $('findq').focus(); $('findq').select(); } };
+$('findq').oninput = results; $('findq').onkeydown = e => { if (e.key === 'Enter' && hits.length) goTo(hits[0]); if (e.key === 'Escape') sheet(''); };
+$('findl').onclick = e => { const b = e.target.closest('button'); if (b) goTo(hits[+b.dataset.k]); };
+for (const k of ['find', 'addp']) $(k).querySelector('.x').onclick = () => sheet('');
+/* ---- add people ---- */
+function addForm() { const n = sim.sums.measures.care.places; $('addn').textContent = n ? `Healthy people who know nothing yet. They move in with households nearby. There is room for ${num(n)} now.` : 'There is no room now: the map never holds more people than at the start. Try again when people have left or died.'; $('addw').hidden = $('addk').value !== '1'; $('addp').querySelector('[type=submit]').disabled = !n; }
+$('addb').onclick = () => { const on = $('addp').hidden; sheet(on ? 'addp' : ''); if (on) addForm(); }; $('addk').onchange = addForm;
+$('addp').onsubmit = e => { e.preventDefault(); sheet(''); aim('people'); };
+async function addHere(x, y) {
+  const n = +$('addk').value, b = map.at(x, y), name = n === 1 ? $('addq').value : '', r = await link.call('add', x, y, b, n, name);
+  if (!Array.isArray(r)) { note({ full: 'There is no room for more people now.', closed: 'This commune is not on the map yet.' }[r] || 'There is no street here.'); return; }
+  for (const [i, home, unit] of r) { sim.kind[i] = 0; sim.home[i] = home; sim.homeUnit[i] = unit; const k = home * 10000 + unit; homes.has(k) ? homes.get(k).push(i) : homes.set(k, [i]); } if (name.trim() && r.length === 1) sim.name[r[0][0]] = name.replace(/\s+/g, ' ').trim().slice(0, 40);
+  $('addq').value = ''; aim(''); visit(x, y); if (r.length === 1) select(-1, r[0][0]); note(r.length === n ? `${num(n)} ${n === 1 ? 'person' : 'people'} added.` : `Only ${num(r.length)} added: there is no more room.`); link.call('sync').then(refresh); link.call('keep');
+}
 async function addTown(t) {
   const r = await link.call('order', 'open', t); refresh(); extent(); note(r === true ? `${world.towns[t]} is on the map.` : r === 'full' ? 'Not enough room yet.' : 'Not possible.');
   if (r === true) { const [x, y] = world.townMid[t]; map.show(x, y, .12); link.call('keep'); }
@@ -308,7 +358,7 @@ function extent() {                    // which communes are on the map, and whi
   const html = left.map(t => `<div class="do"><div><b>${world.towns[t]}</b><span>${num(m.folk[t])} people${m.folk[t] > m.room ? `, ${num(m.folk[t] - m.room)} more must die or leave` : ''}</span></div><button data-t="${t}"${m.folk[t] > m.room ? ' disabled' : ''}>Add</button></div>`).join(''); if ($('towns').dataset.of !== html) { $('towns').dataset.of = html; $('towns').innerHTML = html; }
 }
 $('towns').onclick = e => { const b = e.target.closest('button'); if (b) addTown(+b.dataset.t); };
-$('wideb').onclick = () => { $('regs').hidden = true; $('wide').hidden = !$('wide').hidden; extent(); }; $('widen').onclick = () => { $('wide').hidden = true; extent(); };
+$('wideb').onclick = () => { sheet(''); $('regs').hidden = true; $('wide').hidden = !$('wide').hidden; extent(); }; $('widen').onclick = () => { $('wide').hidden = true; extent(); };
 $('liveb').onclick = () => { map.living = !map.living; if (d3) d3.living = map.living; $('liveb').setAttribute('aria-pressed', map.living); $('livek').hidden = !map.living; if (map.living && map.sound) $('soundb').click(); shares(); };
 $('soundb').onclick = () => { map.sound = !map.sound; $('soundb').setAttribute('aria-pressed', map.sound); $('ear').hidden = !map.sound; if (map.sound && map.living) $('liveb').click(); if (map.sound) link.call('sync').then(() => { map.heard = 0; }); };
 $('zoomin').onclick = () => map.show(world.stage.x, world.stage.y, Math.min($('cv').clientWidth, $('cv').clientHeight) / 1150);
@@ -396,7 +446,7 @@ function regions() {
   if (regions.was !== here) { regions.was = here; $('regl').innerHTML = l.map(q => `<div class="do"><div><b>${Z.PLACES[q.id].title}</b><span></span></div><button data-r="${q.id}"${q.here ? ' disabled' : ''}>${q.here ? 'Shown now' : 'Go there'}</button></div>`).join(''); }
   const s = $('regl').querySelectorAll('span'); l.forEach((q, k) => { const text = `${num(q.victims)} victims, ${num(q.zombies)} zombies`; if (s[k].textContent !== text) s[k].textContent = text; });      // the buttons stay the same, so a tap is never lost
 }
-$('regb').onclick = () => { $('regs').hidden = !$('regs').hidden; $('wide').hidden = true; regions(); }; $('regx').onclick = () => { $('regs').hidden = true; regions(); };
+$('regb').onclick = () => { sheet(''); $('regs').hidden = !$('regs').hidden; $('wide').hidden = true; regions(); }; $('regx').onclick = () => { $('regs').hidden = true; regions(); };
 $('regl').onclick = $('beginr').onclick = e => { const b = e.target.closest('button'); if (b && b.dataset.r) go(b.dataset.r); };
 let hot0 = null;
 async function boot(saved) {

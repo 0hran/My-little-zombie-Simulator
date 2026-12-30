@@ -186,8 +186,8 @@ float hh(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}\n` 
 glow=vec3(0.);
 vec4 inf=texture2D(uInfo,vec2((floor(vB+.5)+.5)/uN,.5));
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11))*.8+.03),step(inf.a,.25)*.93);
-diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.1,.42,1.),step(.25,inf.a)*step(inf.a,.75)*.7);
-diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.09,.2,.045),inf.g*.72);
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.95,.93,.9),step(.25,inf.a)*step(inf.a,.75)*.7);
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.17,.05,.32),inf.g*.72);
 if(vW.z>3.5&&vW.y>0.&&vW.y<vW.z-.7){
  vec2 c=vec2(vW.x/2.9,vW.y/3.3);vec2 id=floor(c),f=fract(c);
  float aa=clamp(1.6-max(fwidth(c.x),fwidth(c.y))*2.2,0.,1.);
@@ -198,7 +198,7 @@ if(vW.z>3.5&&vW.y>0.&&vW.y<vW.z-.7){
  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.33,.5,.47),sh*aa*.75*(1.-inf.g*.6));
  diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.05,.07,.1),w*aa*.85);
  float lit=step(r,inf.r*.62),sick=step(1.-inf.g*.5,r);
- glow=(vec3(1.,.62,.24)*lit*(1.-sick)+vec3(.16,.55,.08)*sick)*w*aa*uNight*mix(1.,.55,shop);
+ glow=(vec3(1.,.62,.24)*lit*(1.-sick)+vec3(.45,.13,.85)*sick)*w*aa*uNight*mix(1.,.55,shop);
  diffuseColor.rgb*=1.-.18*step(vW.y,.7);
 }
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
@@ -261,6 +261,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
     const inst = (g, n) => { const m = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }), n); m.count = 0; m.frustumCulled = false; m.castShadow = true; this.scene.add(m); return m; };
     const wheel = (x, z) => box(.24, .62, .62, x, .31, z), carG = this.merge([[box(1.75, .62, 4.1, 0, .72, 0), 0xffffff], [box(1.5, .55, 2.1, 0, 1.28, -.2), 0x2c3440], [box(1.42, .06, 1.9, 0, 1.58, -.2), 0xffffff], [wheel(-.8, 1.3), 0x1c1a20], [wheel(.8, 1.3), 0x1c1a20], [wheel(-.8, -1.3), 0x1c1a20], [wheel(.8, -1.3), 0x1c1a20]]);
     this.cars = inst(carG, 4000); this.cars.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(12000), 3);
+    this.engines = inst(this.merge([[box(2.4, 2, 5.2, 0, 1.75, -1), 0xc8281e], [box(2.4, 1.9, 1.7, 0, 1.6, 2.6), 0xc8281e], [box(2.42, .75, 1.2, 0, 2, 2.75), 0x26323d], [box(2.46, .28, 7, 0, 1.3, 0), 0xf3f1ec], [box(1.7, .2, .4, 0, 2.68, 2.5), 0x2a7bff], [box(.5, .12, 4.4, 0, 2.85, -1.2), 0xb9bcc2], ...[[-1, 2.3], [1, 2.3], [-1, -2.2], [1, -2.2]].map(([x, z]) => [box(.35, .95, .95, x * 1.05, .48, z), 0x1c1a20])]), 60); this.engines.frustumCulled = false;
     this.train = inst(this.merge([[box(2.8, 2.7, 17.4, 0, 2.1, 0), 0xe9e6e2], [box(2.84, .9, 16.4, 0, 2.5, 0), 0x27303c], [box(2.86, .5, 17.4, 0, 1.1, 0), 0x2f6fb0], [box(2.2, .7, 15, 0, .5, 0), 0x2a272e]]), 96);
     const white = 0xf3f1ec, glass = 0x26323d, hull = (w, h, l, c) => { const s = new THREE.Shape([[-w / 2, -l / 2], [w / 2, -l / 2], [w / 2, l * .2], [0, l / 2], [-w / 2, l * .2]].map(p => new THREE.Vector2(...p))), g = new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false }); g.rotateX(-Math.PI / 2); g.rotateY(Math.PI); g.deleteAttribute('uv'); return [g, c]; };
     this.boats = [0, 0,
@@ -281,7 +282,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
     this.mark = new THREE.Mesh(new THREE.RingGeometry(.8, 1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd9a8, polygonOffset: true, polygonOffsetFactor: -22, polygonOffsetUnits: -110 })); this.scene.add(this.mark);
     this.pin = new THREE.Mesh(new THREE.ConeGeometry(1.1, 2.6, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: 0xff5fae })); this.scene.add(this.pin);
     const lin = h => { const c = new THREE.Color(h).convertSRGBToLinear(); return [c.r, c.g, c.b]; };
-    this.shirts = [0x4a8fe0, 0x6aa8ee, 0x3676c4, 0x8bbcf2, 0x4a8fe0].map(lin); this.pink = lin(0xf0509f); this.green = [lin(0x74c93c), lin(0x5fb12c)]; this.white = lin(0xffffff); this.orange = lin(0xff9a3c); this.violet = lin(0xb496ff); this.dead = lin(0x5a5248);
+    this.shirts = [0xd9d5dd, 0xcfcad2, 0xe2dcd6, 0xc9ccd4, 0xdad3cd].map(lin); this.pink = lin(0xf0509f); this.purple = [lin(0x9a4cf0), lin(0x7f36d6)]; this.white = lin(0xffffff); this.police = lin(0x1f6fe8); this.army = lin(0x2f9e3f); this.fire = lin(0xe02a1f); this.dead = lin(0x5a5248);
   }
   flashes() {
     { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(new Float32Array(240), 3)); q.setDrawRange(0, 0); this.tracers = new THREE.LineSegments(q, new THREE.LineBasicMaterial({ color: 0xfff0a0 })); this.tracers.frustumCulled = false; this.scene.add(this.tracers); }      // shots
@@ -372,10 +373,10 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
       const dx = s.x[i] - s.px[i], dy = s.y[i] - s.py[i], moving = dx * dx + dy * dy > .01;
       if (s.fine[i] && s.state[i] !== ZSim.ZOMBIE) this.yaw[i] = s.head[i] + Math.PI / 2; else if (moving) this.yaw[i] = Math.atan2(dx, -dy);
       const hi = s.up(i); if (hi < -.5) continue; const up = hi + .06 + (moving ? Math.abs(Math.sin(tau * 7 + i)) * .07 : 0);
-      if (s.state[i] === ZSim.ZOMBIE) { if (nz < this.max) { put(Z, nz, x, y, up, this.yaw[i] + Math.sin(tau * 3 + i) * .15); paint(ZC, nz++, this.green[i & 1]); } }
-      else if (nh < this.max) { const down = s.mode[i] === ZSim.DOWN; put(H, nh, x, y, down ? hi + .2 : up, this.yaw[i], down); paint(HC, nh++, s.state[i] === ZSim.BITTEN ? this.pink : s.kind[i] === 4 ? this.violet : s.kind[i] === 3 ? this.orange : s.aware[i] ? this.white : this.shirts[i % 5]); }
+      if (s.state[i] === ZSim.ZOMBIE) { if (nz < this.max) { put(Z, nz, x, y, up, this.yaw[i] + Math.sin(tau * 3 + i) * .15); paint(ZC, nz++, this.purple[i & 1]); } }
+      else if (nh < this.max) { const down = s.mode[i] === ZSim.DOWN; put(H, nh, x, y, down ? hi + .2 : up, this.yaw[i], down); paint(HC, nh++, s.state[i] === ZSim.BITTEN ? this.pink : s.kind[i] === 4 ? this.army : s.kind[i] === 3 ? this.police : s.aware[i] === 3 ? this.fire : s.aware[i] ? this.white : this.shirts[i % 5]); }
     }
-    for (const i of this.down) { if (nz >= this.max) break; if ((s.x[i] - cx) ** 2 + (s.y[i] - cy) ** 2 < far) { put(Z, nz, s.x[i], s.y[i], .15, i, true); paint(ZC, nz++, this.green[i % 2]); } }      // zombies lying in the street
+    for (const i of this.down) { if (nz >= this.max) break; if ((s.x[i] - cx) ** 2 + (s.y[i] - cy) ** 2 < far) { put(Z, nz, s.x[i], s.y[i], .15, i, true); paint(ZC, nz++, this.purple[i % 2]); } }      // zombies lying in the street
     this.tracers.geometry.setDrawRange(0, 2 * Math.min(40, s.shots.length)); s.shots.slice(0, 40).forEach((q, k) => { this.tracers.geometry.attributes.position.setXYZ(2 * k, q.x, 1.4 + this.w.alt(q.x, q.y), -q.y); this.tracers.geometry.attributes.position.setXYZ(2 * k + 1, q.u, 1.1 + this.w.alt(q.u, q.v), -q.v); }); this.tracers.geometry.attributes.position.needsUpdate = true;
     for (const i of this.corpses) { if (nz >= this.max) break; if ((s.x[i] - cx) ** 2 + (s.y[i] - cy) ** 2 < far) { put(Z, nz, s.x[i], s.y[i], .15, i, true); paint(ZC, nz++, this.dead); } }
     this.hm.count = nh; this.zm.count = nz; this.drive(s.focus ? s.t + alpha : s.lastCoarse + slide * s.coarseDt);
@@ -397,6 +398,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
     for (const { l, two } of this.links) { const q = s.lane[l.id]; for (let k = 0; k < q.length; k++) { const [x, y, u, v, , up] = s.along(l, s.carAt(l.id, k, now)), side = two ? 1.7 + 3 * (k % l.lanes) : (k % l.lanes - (l.lanes - 1) / 2) * 3; if (this.inStage(x, y)) put(x + v * side, y - u * side, u, v, s.seedOf(l.id, k), 1, up); } }
     for (const [x, y, u, v, seed, up, across] of s.wrecks) if (this.inStage(x, y)) { const a = (seed % 9 - 4) * .12 + (across ? 1.45 : 0), c = Math.cos(a), d = Math.sin(a), side = across ? .3 : 1.2 + seed % 4 * .7; put(x + v * side, y - u * side, u * c - v * d, u * d + v * c, seed, .75, up); }
     this.cars.count = n; this.cars.instanceMatrix.needsUpdate = true; this.cars.instanceColor.needsUpdate = true; n = 0;
+    for (const T of s.trucks) { const [x, y, u, v] = this.w.onWay(T, now); if (n < 60 && this.inStage(x, y)) { o.position.set(x + v * 1.6, .05 + this.w.alt(x, y), -(y - u * 1.6)); o.rotation.set(Math.atan2(this.w.alt(x - u * 3, y - v * 3) - this.w.alt(x + u * 3, y + v * 3), 6), Math.atan2(u, -v), 0, 'YXZ'); o.scale.set(1, 1, 1); o.updateMatrix(); this.engines.setMatrixAt(n++, o.matrix); } } this.engines.count = n; this.engines.instanceMatrix.needsUpdate = true; n = 0;
     let nt = 0; const wash = (M, k, sick) => { M.instanceColor.array.set(sick ? [1, .35, .3] : [1, 1, 1], 3 * k); };
     this.sail(s, now);
     for (const v of s.trams) {         // trams of five cars, trains of eight, or of two on the small line; red with zombies on board
@@ -429,13 +431,13 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
   }
   names(scale) {                       // name tags over tracked people
     const s = this.sim;
-    for (const [i, t] of this.tags) if (!s.diaries.has(i) || t.sim !== s) { this.scene.remove(t); t.material.map.dispose(); t.material.dispose(); this.tags.delete(i); }
+    for (const [i, t] of this.tags) if (!s.diaries.has(i) || t.sim !== s || t.said !== s.name[i]) { this.scene.remove(t); t.material.map.dispose(); t.material.dispose(); this.tags.delete(i); }
     for (const i of s.diaries.keys()) {
       let t = this.tags.get(i);
       if (!t) {
         const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
         g.font = '600 38px Barlow,system-ui,sans-serif'; const w = g.measureText(s.name[i]).width + 28; g.fillStyle = '#1c1422'; g.fillRect(128 - w / 2, 6, w, 52); g.fillStyle = '#f4ebe4'; g.textAlign = 'center'; g.fillText(s.name[i], 128, 45);
-        t = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false })); t.sim = s; t.renderOrder = 99; this.tags.set(i, t); this.scene.add(t);
+        t = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false })); t.sim = s; t.said = s.name[i]; t.renderOrder = 99; this.tags.set(i, t); this.scene.add(t);
       }
       t.visible = s.loc[i] !== ZSim.AWAY && this.inStage(s.x[i], s.y[i]);
       if (t.visible) { const d = this.cam.position.distanceTo(t.position); t.position.set(s.x[i], this.w.alt(s.x[i], s.y[i]) + (s.loc[i] === ZSim.INSIDE ? this.d.buildings[s.bld[i]].h + 5 : 2.6 * scale + 1 + s.up(i)), -s.y[i]); t.scale.set(d * .13, d * .0325, 1); }

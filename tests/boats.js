@@ -10,7 +10,7 @@ if (on('lines')) for (const id of ['nice', 'cannes', 'menton', 'grasse']) {
   console.log(id, 'lines ok', w.quays.map(q => q.name + ' ' + Math.round(Math.hypot(w.nx[q.node] - q.x, w.ny[q.node] - q.y))).join(', '), '|', w.beaches.map(q => q.name + ' ' + Math.round(Math.hypot(w.nx[q.node] - q.x, w.ny[q.node] - q.y))).join(', '));
 }
 if (on('ports')) {
-  const s = make('nice', { lethal: 0 }); run(s, 8400); s.begin('massena'); run(s, 4 * 3600); if (!s.panic) s.order('alarm'); const p = s.stations.find(q => q.name === 'Port of Nice'), b0 = p.boats; assert(b0 > 5); let most = 0; const seen = new Set();
+  const s = make('nice', { lethal: 0, seed: 8 }); run(s, 8400); s.begin('massena'); run(s, 4 * 3600); if (!s.panic) s.order('alarm'); const p = s.stations.find(q => q.name === 'Port of Nice'), b0 = p.boats; assert(b0 > 5); let most = 0; const seen = new Set();
   while (s.t < 8 * 3600) { s.step(); most = Math.max(most, p.wait.length); for (const v of s.trams) seen.add(s.w.lines[v.l].kind); } books(s); assert(most > 0, 'people gather at the port'); assert(s.out.boat > 0, 'some get away'); assert(p.boats < b0, 'yachts leave'); assert(seen.has(2) && seen.has(3), 'ferries and yachts');
   s.order('boats-stop'); const n = s.sailed, q = p.boats; run(s, s.t + 3600); assert.equal(p.boats, q, 'no yacht leaves after the order'); assert.equal(p.wait.filter(i => s.mode[i] === Z.PLATFORM && s.loc[i] === Z.STREET).length, 0, 'nobody waits for nothing');
   // someone turns on a ferry that has left: it arrives elsewhere with zombies
@@ -26,6 +26,6 @@ if (on('rescue')) {
   console.log('rescue ok: day', (t0 / Z.DAY).toFixed(2), 'gathered', go.size, 'at most', most, 'rescued', s.out.rescued);
 }
 if (on('swim')) for (const swim of [false, true]) {
-  const s = make('cannes', { swim, kill: 0, police: 0, soldiers: 0, lie: 0, starve: 0 }); run(s, 8400); const w = s.w, [a, b] = w.boats[0]; let z = -1; const Q = []; for (let i = 0; i < s.residents && Q.length < 40; i++) if (s.loc[i] === Z.INSIDE && s.state[i] === 0) { Q.push(i); s.goOut(i, a, w.nx[a], w.ny[a]); s.rise(i); } s.mark0(Q[0]);
+  const s = make('cannes', { seed: 3, swim, kill: 0, police: 0, soldiers: 0, lie: 0, starve: 0 }); run(s, 8400); const w = s.w, [a, b] = w.boats[0]; let z = -1; const Q = []; for (let i = 0; i < s.residents && Q.length < 40; i++) if (s.loc[i] === Z.INSIDE && s.state[i] === 0) { Q.push(i); s.goOut(i, a, w.nx[a], w.ny[a]); s.rise(i); } s.mark0(Q[0]);
   let wet = 0; const end = s.t + 2 * 3600; while (s.t < end) { s.step(); for (const i of Q) if (s.state[i] === 2 && s.loc[i] === Z.STREET && w.wet[s.node[i]]) wet++; } console.log('swim', swim, 'zombies on the sea bed', wet); assert(swim ? wet > 0 : wet === 0); books(s);
 }

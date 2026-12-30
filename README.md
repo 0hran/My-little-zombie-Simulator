@@ -4,6 +4,10 @@ A zombie outbreak on the French Riviera, over up to a year, on real streets and 
 Four regions: Nice, Cannes with the Lérins Islands, Grasse and its hinterland, Monaco with Menton. One is simulated person by person; the others only as numbers.
 A 2D map shows the city; a 3D street view shows one square kilometre of it. Click the map (or use "Switch to…") to move the 3D view, for example from Masséna to Garibaldi or Gambetta. Before it starts you choose the region and the place, for example Place Masséna or Monaco station, or one person you pick.
 
+"Find a place" searches landmarks, areas, streets, addresses, shops, stations, hospitals and people by name.
+
+Colours: civilians white, bitten pink, zombies purple, police blue, soldiers green, firefighters red.
+
 ## Run it
 
     python3 -m http.server 8000     # then open http://localhost:8000
@@ -17,6 +21,7 @@ There is no build step. Opening `index.html` directly from disk does not work, b
 - **Food shops** are located from OpenStreetMap directly (Overpass). How much each holds is a guess by type of shop.
 - **Estimated:** flats per building. OpenStreetMap has no list of flats, so they come from footprint × floors ÷ 62 m². Of about 267,000 flats, 110,000 are in buildings tagged as housing; the rest are in untagged buildings that look like housing. With 72% of them lived in, that gives about 373,000 residents, slightly more than the real city has.
 - **Estimates:** berths in the ports, boats that can leave, places and timetables of the ferries, the rescue itself. Ports and beaches are real places; sea routes only avoid the land and are not charts.
+- **Hospitals and fire stations** are real places (OpenStreetMap). Estimates: three fire engines a station, 40 km/h with the siren, three minutes at the patient, 400 staff in each hospital by day.
 - **Typical values, not counts:** lanes, road capacity and speed by type of road, car ownership, trains per hour and places per train.
 - **Invented:** people, their routines and choices, and all infection rates.
 
@@ -77,6 +82,8 @@ Nothing is scripted after the first person gets the virus. The outcome comes fro
 - **Boats:** by day a ferry an hour each way links Cannes, Antibes, Nice, Monaco and Menton. The ports are gathering places for people who flee; yachts and small boats (about 8 people each) leave until none is left, for the next region or another port. A passenger who turns on board infects others and the boat brings them to the next region. Boats go on after the roads are closed, until stopped in "Countermeasures".
 - **Rescue from the beaches:** 3 days after the first zombie (`rescue`), or by order, large ships anchor off the beaches and soldiers lay pontoons. From 7:00 to 21:00 small boats carry people out. Households decide to go by trust, distance and hunger; below 40 of 100 in trust they stay at home. The crowds are loud and draw zombies.
 - **Under water:** with `swim` on ("The virus", off by default) zombies cross the closed Var bridges, reach the Lérins Islands and walk between coastal regions along the sea bed.
+- **Firefighters:** whoever is bitten and does not hide it soon calls them (35% chance a minute). A crew of three residents drives from the nearest free fire station, only by streets without a barricade, and takes the patient to the nearest hospital. Zombies go after the siren. A patient can turn before they come, on board or in the hospital, where about 400 people work by day. There is no cure, and with the default minute between bite and turning they mostly come too late. Hospitals with more than three zombies inside are no longer used. A countermeasure keeps the crews in.
+- **Adding and naming people:** "Add people" puts 1 to 1,000 healthy people on a street or in a building. They move in with households nearby and take the places of visitors and commuters who are away, so the map never holds more people than at the start. Anyone can be renamed on their card.
 - **Strains:** half of the bitten die for good and never rise ("Set up"). Each infected carries its own chance to kill, passed on with the bite, slightly changed (`mutation`). Strains that kill most victims leave few zombies to spread them, so the average falls by itself.
 - **Roads out of the city:** once 10,000 people are infected ("Set up"; scaled to the share simulated), or by order, the army closes every road and path out of Nice: the Var bridges, the A8, the road to the Mercantour, the ways to Villefranche and all the others. Trains and boats are then the only ways out. The barricades on land are held by soldiers and can fall; the Var bridges are sealed for good.
 - **Bravery** (0–100): from the second day, brave people at home may join the militia and man barricades nearby; brave people caught outside may also fight or block a street. The others stay hidden. The average is in "Set up".
@@ -115,6 +122,9 @@ All rates are in `js/sim.js` and `js/traffic.js`.
 | `js/boats.js` | ferries, yachts, the rescue from the beaches, zombies under water |
 | `js/ports.js` | ports, sea routes and beaches, made by `tools/build_ports.py` |
 | `tests/boats.js` | checks for the boats |
+| `js/care.js` | firefighters and hospitals, people added and renamed by the viewer |
+| `js/spots.js` | hospitals, fire stations and well-known places for the search, made by `tools/fetch_places.py` and `tools/build_places.py` |
+| `tests/care.js` | checks for these |
 | `tools/fetch_lines.py`, `tools/build_lines.py` | add the tram and train lines to `data/nice.json` |
 | `tools/build_relief.py` | add the ground heights to `data/nice.json` |
 | `js/army.js` | soldiers: contaminated areas, their perimeter, who goes where |

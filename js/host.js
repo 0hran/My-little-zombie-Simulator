@@ -31,6 +31,8 @@ class Host {
   }
   begun() { return this.s.zero >= 0 || this.s.reg.begun; }
   do_keep() { this.keep(); }
+  do_rename(i, name) { return this.s.rename(i, name); }
+  do_add(x, y, b, n, name) { const s = this.s, q = s.addPeople(x, y, b, n, name); s.roomAt = -1e9; return q; }
   do_order(what, x, y) { return this.s.order(what, x, y); }
   do_build(i, x, y) { return this.s.build(i, x, y); }
   do_apply(o) { return this.s.apply(o); }
@@ -41,7 +43,7 @@ class Host {
     this.run = m.run; this.acc = 0; this.sent = 0; this.told = 0; this.nh = this.ne = this.np = 0; this.lastT = -1; this.carsAt = -1e9; this.coarse = -1; this.noise = this.wreck = this.army = this.lyV = undefined; this.keptT = resumed ? s.t : -1; this.keptAt = now();
     if (reg) reg.move(s); else if (!s.reg) new Z.Regions(s).attach(s); else s.reg.sim = s;
     this.lived = null; this.live = new Float32Array(nB); this.ill = new Float32Array(nB);
-    this.post({ k: 'ready', run: this.run, st: { resumed, moved: !!reg, N: s.N, people: s.people, residents: s.residents, end: s.end, o: s.o, name: s.name, kind: s.kind.slice(), home: s.home.slice(), homeUnit: s.homeUnit.slice(), shelfMax: s.shelfMax.slice(), larders: s.larders, caps: s.caps, jamGap: s.jamGap,
+    this.post({ k: 'ready', run: this.run, st: { resumed, moved: !!reg, N: s.N, people: s.people, residents: s.residents, end: s.end, o: s.o, name: s.name, hospitals: this.w.hospitals.map(q => q.b), kind: s.kind.slice(), home: s.home.slice(), homeUnit: s.homeUnit.slice(), shelfMax: s.shelfMax.slice(), larders: s.larders, caps: s.caps, jamGap: s.jamGap,
       stations: s.stations.map(q => ({ name: q.name, x: q.x, y: q.y, main: q.main, port: q.port || 0 })) } }, []);
     this.reply({ k: 'step' }, true);
   }
@@ -101,13 +103,14 @@ class Host {
     for (let q = 0, a = 0, b = 0; q < n; q++) {
       const i = S[q], x = s.x[i], y = s.y[i]; I[q] = i;
       P[a++] = x; P[a++] = y; P[a++] = s.px[i]; P[a++] = s.py[i]; P[a++] = x > g.x0 && x < g.x1 && y > g.y0 && y < g.y1 ? s.up(i) : 0; P[a++] = s.head[i];
-      U[b++] = s.state[i]; U[b++] = s.mode[i]; U[b++] = s.aware[i]; U[b++] = s.fine[i];
+      U[b++] = s.state[i]; U[b++] = s.mode[i]; U[b++] = s.rig.has(i) ? 3 : s.aware[i]; U[b++] = s.fine[i];
     }
     m.street = { n, I, P, U };
     const w = new Set([...this.ids, ...s.diaries.keys()]); if (s.zero >= 0) w.add(s.zero); w.delete(-1); this.watch = w;
     m.watch = [...w].map(i => [i, s.x[i], s.y[i], s.px[i], s.py[i], s.loc[i] === Z.STREET ? s.up(i) : 0, s.head[i], s.state[i], s.loc[i], s.bld[i], s.fine[i]]);
     m.shots = s.shots.filter(q => s.t - q.t < 3).map(q => ({ ...q }));
     m.trams = s.trams.map(v => [v.l, v.s0, v.s1, v.t0, v.t1, v.riders.length, v.sick ? 1 : 0]);
+    m.trucks = s.engines();
     m.begun = this.begun(); m.foreign = s.foreign; m.zero = s.zero; m.night = s.night;
     const last = s.noises[s.noises.length - 1]; if (last !== this.noise) { this.noise = last; m.noises = s.noises.slice(); }
     if (s.t >= this.carsAt + 4 || s.lastCoarse !== this.coarse || s.t < this.carsAt) {
@@ -152,7 +155,7 @@ class Host {
   doing(i) {
     const sim = this.s;
     if (sim.state[i] === Z.ZOMBIE) return (sim.fallen(i) ? 'Cannot stand any more' : sim.t - sim.born[i] < sim.o.runDays * Z.DAY ? 'Can run' : 'Slow') + (sim.isBlind(i) ? ', blind' : ', can see');
-    if (sim.asleep[i]) return 'Asleep';
+    if (sim.asleep[i]) return 'Asleep'; if (sim.rig.has(i)) return sim.rideOf(i, true);
     if (sim.kind[i] === 4) return sim.loc[i] === Z.AWAY ? (sim.teams ? 'In an army truck' : 'Not called yet') : sim.posted(i) ? (sim.post[i].ring ? 'Holding a road out of the city' : 'Building or holding a barricade') : 'On the way to a barricade';
     if (sim.kind[i] === 3) return sim.loc[i] === Z.AWAY ? 'Not called yet' : sim.defend && sim.post[i] ? (sim.posted(i) ? 'Holding a barricade' : 'On the way to a barricade') : 'Hunting zombies';
     if (sim.mode[i] === Z.MAN && sim.loc[i] === Z.STREET) return 'Militia: holding a barricade';

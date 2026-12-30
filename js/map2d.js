@@ -79,7 +79,7 @@ class Map2D {
     const c = this.grey, g = c.getContext('2d'), { k, tx, ty, W, H } = at, B = this.d.buildings; if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } this.at1 = { ...at, of: bare, when: now, living: !!this.living };
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); g.setTransform(k, 0, 0, -k, tx, ty); g.fillStyle = '#5f5e62'; const x0 = -tx / k - 80, x1 = (W - tx) / k + 80, y1 = ty / k + 80, y0 = (ty - H) / k - 80; g.beginPath(); let n = 0;
     for (let i = 0; i < B.length; i++) { const b = B[i]; if (bare[i] !== 1 || b.x < x0 || b.x > x1 || b.y < y0 || b.y > y1) continue; for (const r of b.p) { g.moveTo(r[0], r[1]); for (let j = 2; j < r.length; j += 2) g.lineTo(r[j], r[j + 1]); g.closePath(); } if (++n % 400 === 0) { g.fill('evenodd'); g.beginPath(); } } g.fill('evenodd');
-    if (!this.living) return; g.fillStyle = 'rgba(12,9,16,.5)'; g.fillRect(x0, y0, x1 - x0, y1 - y0); g.fillStyle = '#58b4ff'; g.beginPath(); n = 0;      // the living people map: the rest dark, houses with someone alive bright; from far, how many there are
+    if (!this.living) return; g.fillStyle = 'rgba(12,9,16,.5)'; g.fillRect(x0, y0, x1 - x0, y1 - y0); g.fillStyle = '#f7f3f0'; g.beginPath(); n = 0;      // the living people map: the rest dark, houses with someone alive bright; from far, how many there are
     const $ = id => document.getElementById(id), far = k / pr < .15; $('lkn').textContent = `${this.alive(sim).toLocaleString('en')} alive ${this.region ? 'on the map' : this.w.place.on}`; $('lkfar').hidden = !far; $('lknear').hidden = far;
     if (far) { const w = this.w, s = 96, c = this.crowd; g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingEnabled = k * s < 12 * pr; g.drawImage(c, tx + w.x0 * k, ty - (w.y0 + c.height * s) * k, c.width * s * k, c.height * s * k); return; }
     for (let i = 0; i < B.length; i++) { const b = B[i]; if (bare[i] !== 2 || b.x < x0 || b.x > x1 || b.y < y0 || b.y > y1) continue; for (const r of b.p) { g.moveTo(r[0], r[1]); for (let j = 2; j < r.length; j += 2) g.lineTo(r[j], r[j + 1]); g.closePath(); } if (++n % 400 === 0) { g.fill('evenodd'); g.beginPath(); } } g.fill('evenodd');
@@ -87,7 +87,7 @@ class Map2D {
   alive(sim) {                        // counts everyone alive in the city and paints them, one pixel per square of 96 m, always on the same scale
     const w = this.w, nx = Math.ceil(w.NX / 4), ny = Math.ceil(w.NY / 4), V = new Float32Array(nx * ny), { x, y, state, loc } = sim, full = 100 / sim.o.density; let n = 0; if (this.folkOf !== sim) { this.folkOf = sim; this.folkT = Uint8Array.from({ length: sim.people }, (_, i) => sim.home[i] >= 0 ? w.town[this.d.buildings[sim.home[i]].d[0]] : 0); } const T = this.folkT;
     for (let i = 0; i < sim.people; i++) if (state[i] <= 1 && loc[i] !== 2 && this.open[T[i]]) { n++; const a = (x[i] - w.x0) / 96 | 0, b = (y[i] - w.y0) / 96 | 0; if (a >= 0 && b >= 0 && a < nx && b < ny) V[b * nx + a]++; }
-    const c = this.crowd || (this.crowd = document.createElement('canvas')), q = c.getContext('2d'); c.width = nx; c.height = ny; const I = q.createImageData(nx, ny), P = new Uint32Array(I.data.buffer), R = [[20, 48, 74], [47, 127, 196], [217, 240, 255]];
+    const c = this.crowd || (this.crowd = document.createElement('canvas')), q = c.getContext('2d'); c.width = nx; c.height = ny; const I = q.createImageData(nx, ny), P = new Uint32Array(I.data.buffer), R = [[58, 50, 66], [150, 139, 156], [255, 252, 248]];
     for (let b = 0; b < ny; b++) for (let a = 0; a < nx; a++) { const v = V[b * nx + a] * full; if (!v) continue; const s = Math.min(1.999, 2 * Math.log(1 + v) / Math.log(601)), k = s | 0, f = s - k, m = j => Math.round(R[k][j] + (R[k + 1][j] - R[k][j]) * f); P[(ny - 1 - b) * nx + a] = (235 << 24 | m(2) << 16 | m(1) << 8 | m(0)) >>> 0; }
     q.putImageData(I, 0, 0); return n;
   }
@@ -107,8 +107,8 @@ class Map2D {
     g.setTransform(k, 0, 0, -k, tx, ty);
     for (let i = 0; i < B.length; i++) {                                  // buildings with infected people, and barricaded doors
       const q = ill[i], bar = sim.bar[i] > 15; if ((q < .01 && !bar) || !seen(B[i].x, B[i].y, 80)) continue;
-      if (this.k < .35) { if (q >= .01) { g.fillStyle = `rgba(74,138,36,${.35 + .65 * q})`; const s = Math.max(1.6 * pr / k, 13); g.fillRect(B[i].x - s / 2, B[i].y - s / 2, s, s); } }
-      else { const p = this.shape(i); if (q >= .01) { g.fillStyle = `rgba(74,138,36,${.2 + .8 * q})`; g.fill(p, 'evenodd'); } if (bar) { g.strokeStyle = '#ffd9a8'; g.lineWidth = Math.max(1.2 * pr / k, .8); g.stroke(p); } }
+      if (this.k < .35) { if (q >= .01) { g.fillStyle = `rgba(140,62,225,${.35 + .65 * q})`; const s = Math.max(1.6 * pr / k, 13); g.fillRect(B[i].x - s / 2, B[i].y - s / 2, s, s); } }
+      else { const p = this.shape(i); if (q >= .01) { g.fillStyle = `rgba(140,62,225,${.2 + .8 * q})`; g.fill(p, 'evenodd'); } if (bar) { g.strokeStyle = '#ffd9a8'; g.lineWidth = Math.max(1.2 * pr / k, .8); g.stroke(p); } }
     }
     if (!every) { const key = this.open.join(''); if (this.aroundOf !== key) { this.aroundOf = key; this.around = this.towns(this.open); } g.fillStyle = 'rgba(18,13,22,.72)'; g.fill(this.around); }      // towns that are not on the map yet
     const M = M0; if (M) for (const z of M.dead) { const x = Math.floor(sw.mid[z][0] / 600) * 600, y = Math.floor(sw.mid[z][1] / 600) * 600, c = this.gone[z] || (this.gone[z] = this.ground(z)); if (seen(x + 300, y + 300, 600)) { g.fillStyle = 'rgba(12,8,14,.62)'; g.fill(c); } }      // dead neighbourhoods
@@ -121,7 +121,7 @@ class Map2D {
     if (this.sites && this.k > .12) { g.fillStyle = '#ffd9a8'; const r = Math.max(3, 3.2 * pr / k); for (const s of sw.sites) if (seen(s.x, s.y, 0)) { g.beginPath(); g.arc(s.x, s.y, r, 0, 7); g.fill(); } }      // where a street can be blocked
     if (selected >= 0) { g.strokeStyle = '#ffd9a8'; g.lineWidth = 4 * pr / k; g.stroke(this.shape(selected)); }
     g.setTransform(1, 0, 0, 1, 0, 0);
-    if (this.k > .45) { const t = sim.focus ? sim.t + alpha : sim.lastCoarse + slide * sim.coarseDt, s = Math.max(2.4 * pr, 2 * k); g.fillStyle = '#f4ebe4'; for (const l of sim.onRoad) { const L = sw.links[l]; if (seen(L.x, L.y, L.len)) for (let q = 0; q < sim.lane[l].length; q++) { const p = sim.along(L, sim.carAt(l, q, t)); g.fillRect(tx + (p[0] + p[3] * 1.8) * k - s / 2, ty - (p[1] - p[2] * 1.8) * k - s / 2, s, s); } }
+    if (this.k > .45) { const t = sim.focus ? sim.t + alpha : sim.lastCoarse + slide * sim.coarseDt, s = Math.max(2.4 * pr, 2 * k); g.fillStyle = '#c9a662'; for (const l of sim.onRoad) { const L = sw.links[l]; if (seen(L.x, L.y, L.len)) for (let q = 0; q < sim.lane[l].length; q++) { const p = sim.along(L, sim.carAt(l, q, t)); g.fillRect(tx + (p[0] + p[3] * 1.8) * k - s / 2, ty - (p[1] - p[2] * 1.8) * k - s / 2, s, s); } }
       g.fillStyle = '#8c7f8a'; for (const c of sim.wrecks) if (seen(c[0], c[1], 0)) { const q = c[6] ? 1.8 * s : s; g.fillStyle = c[6] ? '#ff4d3a' : '#8c7f8a'; g.fillRect(tx + c[0] * k - q / 2, ty - c[1] * k - q / 2, q, q); } }
     this.tracks(sim, k, tx, ty, g, pr, alpha, slide); this.people(sim, W, H, k, tx, ty, pr, alpha, slide); g.drawImage(this.dots, 0, 0);
     for (const n of sim.noises) { const a = sim.t - n.t; if (a < 60 && seen(n.x, n.y, 30)) { g.strokeStyle = `rgba(255,108,180,${1 - a / 60})`; g.lineWidth = 1.5 * pr; g.beginPath(); g.arc(tx + n.x * k, ty - n.y * k, (3 + a * .2) * pr * Math.min(1, .15 + this.k * 2), 0, 7); g.stroke(); } }
@@ -148,15 +148,16 @@ class Map2D {
     if (sim.army && this.k > .06) for (const b of sim.army) if (b.name && seen(b.x, b.y, 0)) word(this.k > .1 ? `Closed: ${b.name}` : 'Closed', tx + b.x * k, ty - b.y * k - 12 * pr, 13, '#f4ebe4');
     if (M) {
       for (const o of M.orders) { const x = tx + o.x * k, y = ty - o.y * k; if (!seen(o.x, o.y, 300)) continue; g.strokeStyle = '#ffd9a8'; g.lineWidth = 2 * pr; g.setLineDash([6 * pr, 4 * pr]); g.beginPath(); g.arc(x, y, Math.max(8 * pr, (o.r || 20) * k), 0, 7); g.stroke(); g.setLineDash([]); word(o.kind === 'wall' ? 'Barricade ordered' : 'Area to secure', x, y - Math.max(8 * pr, (o.r || 20) * k) - 5 * pr, 13, '#ffd9a8', true); }
-      if (this.k > .1) for (const z of M.dead) { const [x, y] = sw.mid[z]; if (seen(x, y, 0)) word('Dead neighbourhood', tx + x * k, ty - y * k, 13, '#a9d38c'); }
+      if (this.k > .1) for (const z of M.dead) { const [x, y] = sw.mid[z]; if (seen(x, y, 0)) word('Dead neighbourhood', tx + x * k, ty - y * k, 13, '#cba6ff'); }
       if (this.k > .012) M.towns.forEach((on, t) => { if (t && on && seen(...sw.townMid[t], 0)) word('Shut off by the army', tx + sw.townMid[t][0] * k, ty - sw.townMid[t][1] * k + 15 * pr, 12, '#f4ebe4'); });
     }
+    this.signs(sim, k, tx, ty, g, pr, alpha, slide, word);
     for (const [t, x, y] of AREAS) if (this.open[sw.town[sw.nodeAt(x, y)]] && seen(x, y, 0)) word(t, tx + x * k, ty - y * k, 14, '#f4ebe4');
     if (this.k > .07) for (const v of sw.hills) if (seen(sw.nx[v], sw.ny[v], 0)) word(`▲ ${Math.round(sw.high[v])} m`, tx + sw.nx[v] * k, ty - sw.ny[v] * k, 12, '#e8cfa6');
     for (const [t, x, y] of sw.place.sea) if (seen(x, y, 0)) word(t, tx + x * k, ty - y * k, 14, '#9cc3dc');
     g.textAlign = 'left';
     for (const i of sim.diaries.keys()) if (sim.loc[i] !== 2) {
-      g.fillStyle = sim.state[i] === 2 ? '#8ae64a' : sim.state[i] === 1 ? '#ff6cb4' : '#ffffff';
+      g.fillStyle = sim.state[i] === 2 ? '#b46aff' : sim.state[i] === 1 ? '#ff6cb4' : '#ffffff';
       g.beginPath(); g.arc(X(i), Y(i), 5 * pr, 0, 7); g.fill(); g.strokeStyle = '#1c1422'; g.lineWidth = 2 * pr; g.stroke();
       if (this.k > .3) { font(14); g.lineWidth = 4 * pr; g.strokeText(sim.name[i], X(i) + 8 * pr, Y(i) + 5 * pr); g.fillText(sim.name[i], X(i) + 8 * pr, Y(i) + 5 * pr); }
     }
@@ -164,6 +165,17 @@ class Map2D {
       const c = view.cam.position, t = view.ctl.target, a = Math.atan2(-(t.z - c.z), t.x - c.x), px = tx + c.x * k, py = ty + c.z * k, f = Math.atan(Math.tan(view.cam.fov * Math.PI / 360) * view.cam.aspect), L = Math.max(30 * pr, Math.hypot(t.x - c.x, t.z - c.z) * k * 1.3);
       g.fillStyle = 'rgba(255,217,168,.16)'; g.strokeStyle = '#ffd9a8'; g.lineWidth = 1.5 * pr; g.beginPath(); g.moveTo(px, py); g.lineTo(px + Math.cos(a - f) * L, py - Math.sin(a - f) * L); g.lineTo(px + Math.cos(a + f) * L, py - Math.sin(a + f) * L); g.closePath(); g.fill(); g.stroke();
     }
+  }
+  signs(sim, k, tx, ty, g, pr, alpha, slide, word) {      // hospitals, fire stations, engines on their way
+    const w = this.w, t = sim.focus ? sim.t + alpha : sim.lastCoarse + slide * sim.coarseDt, M = sim.sums && sim.sums.measures;
+    if (this.k > .05) for (const [L, c] of [[w.firehouses, 0], [w.hospitals, 1]]) for (const q of L) {
+      if (!this.open[w.town[q.node]] || (!c && this.k < .15)) continue; const x = tx + q.x * k, y = ty - q.y * k, R = (c ? 8 : 6) * pr; if (x < -99 || y < -99 || x > this.c.width + 99 || y > this.c.height + 99) continue;
+      g.fillStyle = c ? '#f4ebe4' : '#e2412f'; g.strokeStyle = '#1c1422'; g.lineWidth = 2 * pr; g.beginPath(); g.rect(x - R, y - R, 2 * R, 2 * R); g.fill(); g.stroke();
+      if (c) { g.fillStyle = '#d42a2a'; g.fillRect(x - R * .65, y - R * .2, R * 1.3, R * .4); g.fillRect(x - R * .2, y - R * .65, R * .4, R * 1.3); } else { g.fillStyle = '#fff'; g.beginPath(); g.moveTo(x, y - R * .65); g.quadraticCurveTo(x + R * .9, y + R * .6, x, y + R * .6); g.quadraticCurveTo(x - R * .9, y + R * .6, x, y - R * .65); g.fill(); }
+      if (this.k > (c ? .1 : .4)) word(c ? q.name : `Fire station ${q.name}`, x, y + R + 14 * pr, 13, '#f4ebe4');
+    }
+    for (const T of sim.trucks) { const [a, b] = w.onWay(T, t), x = tx + a * k, y = ty - b * k, R = Math.max(4 * pr, 2.5 * k), on = performance.now() % 700 < 350; g.fillStyle = '#e2412f'; g.strokeStyle = '#fff'; g.lineWidth = 1.8 * pr; g.beginPath(); g.rect(x - R, y - R, 2 * R, 2 * R); g.fill(); g.stroke(); if (on) { g.strokeStyle = '#58b4ff'; g.beginPath(); g.arc(x, y, R * 2, 0, 7); g.stroke(); } if (this.k > .3) word(T[2] ? 'To hospital' : 'Firefighters', x, y - R - 6 * pr, 12, '#ffb3a8'); }
+    const f = this.found; if (f) { const x = tx + f.x * k, y = ty - f.y * k, r = 8 * pr; g.fillStyle = '#ffe14a'; g.strokeStyle = '#1c1422'; g.lineWidth = 2 * pr; g.beginPath(); g.moveTo(x, y); g.lineTo(x - r * .8, y - r * 1.6); g.arc(x, y - r * 2, r, Math.PI * .8, Math.PI * .2); g.closePath(); g.fill(); g.stroke(); g.fillStyle = '#1c1422'; g.beginPath(); g.arc(x, y - r * 2, r * .35, 0, 7); g.fill(); word(f.n, x, y - r * 3.4, 15, '#ffe14a', true); }
   }
   tracks(sim, k, tx, ty, g, pr, alpha, slide) {      // trams and trains on their way
     const w = this.w, t = sim.focus ? sim.t + alpha : sim.lastCoarse + slide * sim.coarseDt; g.lineCap = 'butt';
@@ -196,11 +208,11 @@ class Map2D {
   people(sim, W, H, k, tx, ty, pr, alpha, slide) {   // written straight into pixels: there can be a hundred thousand
     const c = this.dots, g = c.getContext('2d'); if (c.width !== W || c.height !== H || !this.img) { c.width = W; c.height = H; this.img = g.createImageData(W, H); this.px = new Uint32Array(this.img.data.buffer); }
     const P = this.px, S = sim.street; P.fill(0);
-    const lie = sim.lying, near = this.k < .2 ? 1 : 2; for (let q = 0; q < lie.length; q++) { const i = lie[q], x = tx + sim.x[i] * k | 0, y = ty - sim.y[i] * k | 0; if (x >= 0 && y >= 0 && x < W - near && y < H - near) for (let a = 0; a < near; a++) for (let b = 0; b < near; b++) P[(y + a) * W + x + b] = 0xff2a6a3e; }      // zombies lying down: dim
+    const lie = sim.lying, near = this.k < .2 ? 1 : 2; for (let q = 0; q < lie.length; q++) { const i = lie[q], x = tx + sim.x[i] * k | 0, y = ty - sim.y[i] * k | 0; if (x >= 0 && y >= 0 && x < W - near && y < H - near) for (let a = 0; a < near; a++) for (let b = 0; b < near; b++) P[(y + a) * W + x + b] = 0xff9c3c6a; }      // zombies lying down: dim
     const city = this.k < .2, s = Math.max((city ? 1.3 : 2.1) * pr, k * 1.5), cls = this.cls && this.cls.length >= S.length ? this.cls : (this.cls = new Uint8Array(S.length * 2 + 64));
-    for (let q = 0; q < S.length; q++) { const i = S[q], t = sim.state[i]; cls[q] = t === 2 ? 2 : t === 1 ? 3 : sim.kind[i] >= 3 ? sim.kind[i] + 1 : sim.aware[i] ? 1 : 0; }
-    [[0xffffc08c, 1], [0xffffffff, city ? .9 : 1.2], [0xff4ae68a, city ? 1.5 : 1.2], [0xffb46cff, city ? 2 : 1.5], [0xff3c9aff, 1.8], [0xffff96b4, 1.8]].forEach(([col, m], n) => {
-      const d = Math.max(1, Math.round(s * m * (this.living ? n === 2 ? .7 : 1.9 : 1))), h = d >> 1; if (this.living && n !== 2) col = n === 3 ? 0xffb46cff : 0xffffb458;      // the living people map: they stand out, zombies step back
+    for (let q = 0; q < S.length; q++) { const i = S[q], t = sim.state[i]; cls[q] = t === 2 ? 2 : t === 1 ? 3 : sim.aware[i] === 3 ? 6 : sim.kind[i] >= 3 ? sim.kind[i] + 1 : sim.aware[i] ? 1 : 0; }
+    [[0xffd4c8cf, 1], [0xffffffff, city ? .9 : 1.2], [0xffff6ab4, city ? 1.5 : 1.2], [0xffb46cff, city ? 2 : 1.5], [0xffff8c2f, 1.8], [0xff5ad63f, 1.8], [0xff303bff, 1.8]].forEach(([col, m], n) => {
+      const d = Math.max(1, Math.round(s * m * (this.living ? n === 2 ? .7 : 1.9 : 1))), h = d >> 1; if (this.living && n !== 2) col = n === 3 ? 0xffb46cff : 0xffffffff;      // the living people map: they stand out, zombies step back
       for (let q = 0; q < S.length; q++) {
         if (cls[q] !== n) continue; const i = S[q], a = sim.fine[i] ? alpha : slide, x = (tx + (sim.px[i] + (sim.x[i] - sim.px[i]) * a) * k | 0) - h, y = (ty - (sim.py[i] + (sim.y[i] - sim.py[i]) * a) * k | 0) - h;
         if (x < 0 || y < 0 || x + d > W || y + d > H) continue;

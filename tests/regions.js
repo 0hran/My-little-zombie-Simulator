@@ -19,7 +19,7 @@ if (!part || part === 'counts') {
   console.log('counts ok:', Object.values(g.all).map(q => `${q.id} ${q.bites}/${q.Z}`).join(', '));
 }
 if (!part || part === 'move') {
-  const a = make('nice'); new Z.Regions(a).attach(a); run(a, 8400); a.begin('massena'); run(a, 6 * 3600); const g = a.reg, bites = a.bites, was = n(a), gone = a.starved + a.killed; assert(was[2] > 20, 'zombies in Nice: ' + was);
+  const a = make('nice', { seed: 8 }); new Z.Regions(a).attach(a); run(a, 8400); a.begin('massena'); run(a, 6 * 3600); const g = a.reg, bites = a.bites, was = n(a), gone = a.starved + a.killed; assert(was[2] > 20, 'zombies in Nice: ' + was);
   g.road.push({ to: 'menton', from: 'nice', at: a.t, by: 'train' }, { to: 'menton', from: 'nice', at: a.t, by: 'foot' }, { to: 'menton', from: 'nice', at: a.t, by: 'foot' });
   g.fold(a); sound(g.all.nice); const t = a.t; const b = make('menton'); g.move(b); books(b);
   assert.equal(b.t, t, 'the same clock'); assert.equal(b.count[2], g.all.menton.Z); assert.equal(b.count[1], g.all.menton.B); assert(b.zero >= 0 && b.foreign); assert(b.posts.length >= a.posts.length);

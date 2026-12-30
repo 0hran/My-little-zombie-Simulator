@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Zombie outbreak in Nice</title>
-<meta name="claude:search" content="An interactive zombie outbreak simulation of Nice, Cannes, Grasse, Monaco and Menton on the French Riviera, over up to a year, on real OpenStreetMap streets and buildings. A zoomed-out 2D map shows every infected building, traffic jams and crowded railway stations; clicking it switches a detailed 3D street view between areas such as Masséna, Garibaldi or Gambetta, like security cameras. People hide at home, barricade, fight, or flee by car, train or on foot. Characters can be tracked by name with a diary. Dark plum interface with blue people, pink bitten and green zombies. Also: zombie simulator, epidemic and evacuation simulation.">
+<meta name="claude:search" content="An interactive zombie outbreak simulation of Nice, Cannes, Grasse, Monaco and Menton on the French Riviera, over up to a year, on real OpenStreetMap streets and buildings. A zoomed-out 2D map shows every infected building, traffic jams and crowded railway stations; clicking it switches a detailed 3D street view between areas such as Masséna, Garibaldi or Gambetta, like security cameras. People hide at home, barricade, fight, or flee by car, train or on foot. Characters can be tracked by name with a diary. Dark plum interface with white people, pink bitten and purple zombies. Also: zombie simulator, epidemic and evacuation simulation.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -37,7 +37,21 @@
   </section>
   <section id="map" aria-label="2D map">
     <canvas id="cv"></canvas>
-    <div class="over"><button id="fit">Whole city</button><button id="regb" aria-expanded="false" aria-controls="regs">Regions</button><button id="wideb" aria-expanded="false" aria-controls="wide" hidden>Add a commune</button><button id="zoomin">Area in 3D</button><button id="liveb" aria-pressed="false">Living people map</button><button id="soundb" aria-pressed="false">Sound map</button><span class="tag" id="few" hidden></span></div>
+    <div class="over"><button id="findb" aria-expanded="false" aria-controls="find">Find a place</button><button id="addb" aria-expanded="false" aria-controls="addp">Add people</button><button id="fit">Whole city</button><button id="regb" aria-expanded="false" aria-controls="regs">Regions</button><button id="wideb" aria-expanded="false" aria-controls="wide" hidden>Add a commune</button><button id="zoomin">Area in 3D</button><button id="liveb" aria-pressed="false">Living people map</button><button id="soundb" aria-pressed="false">Sound map</button><span class="tag" id="keyc"><i style="background:#f7f3f0"></i>Civilians<i style="background:#ff6cb4"></i>Bitten<i style="background:#b46aff"></i>Zombies<i style="background:#2f8cff"></i>Police<i style="background:#3fd65a"></i>Army<i style="background:#ff3b30"></i>Firefighters</span><span class="tag" id="few" hidden></span></div>
+    <div id="find" class="sheet" hidden>
+      <button class="x" aria-label="Close">✕</button>
+      <h2>Find a place or a person</h2>
+      <input id="findq" type="search" autocomplete="off" spellcheck="false" maxlength="60" aria-label="Name of a place, a street, an address, a shop or a person" placeholder="Castle Hill, hospital, a street, a name…">
+      <div id="findl"></div>
+    </div>
+    <form id="addp" class="sheet" hidden>
+      <button type="button" class="x" aria-label="Close">✕</button>
+      <h2>Add people</h2>
+      <p id="addn"></p>
+      <label class="row">How many <select id="addk"><option>1</option><option>10</option><option>100</option><option>1000</option></select></label>
+      <label class="row" id="addw">Name <input id="addq" type="text" maxlength="40" autocomplete="off" placeholder="Optional"></label>
+      <button class="main" type="submit">Choose the place</button>
+    </form>
     <div id="regs" hidden>
       <button id="regx" class="x" aria-label="Close">✕</button>
       <h2>Regions</h2>
@@ -193,6 +207,8 @@
   <p>Traffic: each stretch of road holds a limited number of cars and lets a limited number through, so queues build up and spread backwards. Drivers take the fastest way they know and learn about jams every five minutes. Lanes and flows are typical values by type of road, not counts. Trains leave the real stations with a fixed number of free places. Buses are not drawn. The airport is not a way out.</p>
   <p>Boats: by day a ferry an hour each way links Cannes, Antibes, Nice, Monaco and Menton. People who flee also gather in the ports and leave on yachts and small boats, about 8 to a boat, until none is left. Boats go on after the roads are closed, until you stop them. A bitten passenger can turn on board and bring the infection to the next port. Crowds in port are loud, and no boat leaves while zombies are near. The ports are real; the numbers of boats, places and timetables are estimates, and the routes only avoid the land.</p>
   <p>Three days after the first zombie (see “Set up”) large ships come to the beaches. Soldiers lay pontoons, and small boats take people on board from 7:00 to 21:00. People indoors who know about the zombies decide whether to go: the more they trust others, the closer the beach and the hungrier they are, the sooner. People with little trust (below 40 of 100) stay at home. The crowds draw zombies.</p>
+  <p>Firefighters: whoever is bitten and does not hide it soon calls them. A crew of three residents drives from the nearest free fire station, by streets without a barricade, and takes the patient to the nearest hospital. The siren draws zombies. A patient can turn before they come, on board, or in the hospital among about 400 staff by day. There is no cure. With one minute between bite and turning they nearly always come too late: raise “Bitten people turn after” to see them work. Fire stations and hospitals come from OpenStreetMap; three engines a station, the speed (40 km/h) and the staff are guesses.</p>
+  <p>People you add are healthy and know nothing. They move in with households nearby. They take the place of visitors and commuters who are not in the city at that time, so the map never holds more people than at the start.</p>
   <p>With fewer people simulated, roads and trains carry fewer too, so that jams stay about the same.</p>
   <p>What the 3D camera shows, at speeds up to ×300, runs in one-second steps with sight lines and collisions. Everything else, and everything at faster speeds, runs as a simpler 2D model fitted to give similar outbreaks. So the same seed can play out differently depending on where you look.</p>
   <p>Noise: walking is heard at about 10 m, running at 28 m, building a barricade at 45 m, a car at 80 m, a scream in the street at 110 m, a gunshot at 130 m, a busy road or a jam with horns at up to 140 m and a crash at 150 m. A loud road also covers the sound of footsteps. “Sound map” shows all of this on the map. A building hums louder the more people are awake in it. Zombies go to the loudest thing they hear. Those that can see are also drawn to lit windows at night. These distances are guesses.</p>
@@ -204,6 +220,7 @@
 <script src="vendor/OrbitControls.js"></script>
 <script src="js/places.js"></script>
 <script src="js/ports.js"></script>
+<script src="js/spots.js"></script>
 <script src="js/world.js"></script>
 <script src="js/sim.js"></script>
 <script src="js/traffic.js"></script>
@@ -211,6 +228,7 @@
 <script src="js/army.js"></script>
 <script src="js/command.js"></script>
 <script src="js/boats.js"></script>
+<script src="js/care.js"></script>
 <script src="js/regions.js"></script>
 <script src="js/view3d.js"></script>
 <script src="js/map2d.js"></script>

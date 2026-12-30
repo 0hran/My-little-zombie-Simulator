@@ -96,6 +96,7 @@ Object.assign(Z.Sim.prototype, {
     if (what === 'curfew-on' || what === 'curfew-off') { const on = what === 'curfew-on'; if (this.curfew === on) return false; this.curfew = on; this.log('police', on ? 'Order: curfew, everyone must stay at home' : 'Order: the curfew ends'); if (on) this.goHome(); return true; }
     if (what === 'trains-stop' || what === 'trains-run') { const on = what === 'trains-stop'; if (this.noRail === on) return false; this.noRail = on; this.log('police', on ? 'Order: all trains stop' : 'Order: the trains run again'); return true; }
     if (what === 'boats-stop' || what === 'boats-run') { const on = what === 'boats-stop'; if (this.noBoat === on) return false; this.noBoat = on; this.log('police', on ? 'Order: ferries and yachts stay in port' : 'Order: ferries and yachts may leave again'); return true; }
+    if (what === 'fire-stop' || what === 'fire-run') { const on = what === 'fire-stop'; if (this.noFire === on) return false; this.noFire = on; this.log('police', on ? 'Order: firefighters no longer go out to the sick' : 'Order: firefighters fetch the sick again'); return true; }
     if (what === 'rescue-on') { if (this.saving || !this.w.beaches.length) return false; this.startRescue(); return true; }
     if (what === 'rescue-off') { if (!this.saving) return false; this.endRescue(); this.log('police', 'Order: the rescue ships leave the beaches'); return true; }
     if (what === 'trams-stop' || what === 'trams-run') { const on = what === 'trams-stop'; if (this.noTram === on) return false; this.noTram = on; this.tramsKept = !on; this.log('police', on ? 'Order: the trams stop running' : 'Order: the trams run again'); return true; }
@@ -253,6 +254,7 @@ Object.assign(Z.Sim.prototype, {
     if (/^First bite/.test(text)) return this.tweet('Witness', `A person has just bitten someone${at}. Stay away from there!`, x, y);
     if (/^First person learns: /.test(text)) return this.tweet('Witness', `Please share: ${text.slice(21)}. I have seen it${at}.`, x, y);
     if (/^First person who dies/.test(text)) return this.tweet('Witness', `Not everybody who is bitten gets up again. I saw it${at}.`, x, y);
+    if (/firefighter|fire engine/i.test(text)) return this.tweet('Firefighters', text.replace(/^Order: ./, s => s.slice(-1).toUpperCase()) + (x === undefined || /hospital/.test(text) ? '' : at) + '.', x, y);
     if (/^Street blocked/.test(text)) return;                                                            // every barricade has its own post, see setUp
     if (/^[\d,]+ zombies$/.test(text)) { if (this.panic) this.tweet('City hall', `There are now about ${text} in the city. Stay at home and keep quiet.`); return; }
     if (/^No zombie left/.test(text)) { if (this.panic) this.tweet('City hall', 'No infected person has been seen for a while. Stay careful.'); return; }
@@ -282,7 +284,7 @@ Object.assign(Z.Sim.prototype, {
     return late;
   },
   measures() {                        // for the page: what is in force
-    return { alarm: this.panic, curfew: this.curfew, closed: !!this.army, rail: !this.noRail, boat: !this.noBoat, sea: this.w.quays.length > 0, saving: this.saving, rescue: this.o.rescue, saved: this.out.rescued, yachts: this.stations.reduce((n, s) => n + (s.port === 1 ? s.boats : 0), 0), tram: !this.noTram, tramEnd: this.o.tramEnd, police: this.marks.has('police') ? 2 : this.policeAt < Infinity ? 1 : 0, army: !!this.teams, soldiers: this.gar0 > this.people + this.cops, cops: this.cops, fireP: this.fire.police, fireA: this.fire.army, shootAt: this.o.shootAt, food: Math.max(0, this.foodAt + 21600 - this.t),
+    return { alarm: this.panic, curfew: this.curfew, closed: !!this.army, rail: !this.noRail, boat: !this.noBoat, sea: this.w.quays.length > 0, firemen: !this.noFire, care: this.careFacts(), saving: this.saving, rescue: this.o.rescue, saved: this.out.rescued, yachts: this.stations.reduce((n, s) => n + (s.port === 1 ? s.boats : 0), 0), tram: !this.noTram, tramEnd: this.o.tramEnd, police: this.marks.has('police') ? 2 : this.policeAt < Infinity ? 1 : 0, army: !!this.teams, soldiers: this.gar0 > this.people + this.cops, cops: this.cops, fireP: this.fire.police, fireA: this.fire.army, shootAt: this.o.shootAt, food: Math.max(0, this.foodAt + 21600 - this.t),
       free: this.teams ? this.teams.filter(T => !T.order && T.men.length).length : 0, orders: this.orders.map(o => ({ id: o.id, kind: o.kind, x: o.x, y: o.y, r: o.r, teams: this.teams ? this.teams.filter(T => T.order === o.id).length : 0, done: this.teams ? this.teams.filter(T => T.order === o.id && T.post && T.post.done).length : 0 })),
       blocked: [...this.blocked.keys()], dead: Array.from(this.deadZ.keys()).filter(z => this.deadZ[z]), towns: Array.from(this.townFort), open: Array.from(this.townOpen), folk: Array.from(this.townFolk), room: this.t - this.roomAt >= 600 || this.t < this.roomAt ? this.spare() : this.free, day2: this.t >= this.second };
   },
@@ -295,7 +297,7 @@ Object.assign(Z.Sim.prototype, {
   load(o) {
     if (o.N !== this.N || o.homes !== this.homes) return false; const w = this.w, all = this.o; for (const k in o) if (!['rng', 'o0', 'varShut', 'regions'].includes(k)) this[k] = o[k]; this.o = { ...all, ...o.o }; if (!o.townOpen) { if (o.wide) this.townOpen.fill(1); this.townFort = this.townOn.map((v, t) => t && v); } delete this.wide; this.r.set(o.rng); w.shutVar(!!o.varShut); this.focus = null; this.job1 = null; this.exitT = null; this.gw = 0;
     const key = s => s.from + ',' + s.to, at = new Map(w.sites.map(s => [key(s), s])); for (const b of this.walls) { const s = at.get(key(b.site)); if (s && Math.abs(s.x - b.x) + Math.abs(s.y - b.y) < .1) b.site = s; }
-    for (const i of this.street) this.fine[i] = 0; this.close = []; this.cz = this.linked = undefined; this.near = null; this.swept = false; if (o.regions) this.reg = Z.Regions.from(o.regions, this); this.mendSea(); return true;
+    for (const i of this.street) this.fine[i] = 0; this.close = []; this.cz = this.linked = undefined; this.near = null; this.swept = false; if (o.regions) this.reg = Z.Regions.from(o.regions, this); this.mendSea(); this.mendCare(); return true;
   },
 });
 const NEXT = Z.NEXT = ['density', 'seed', 'police', 'soldiers', 'garrison', 'pantry', 'cars'];
