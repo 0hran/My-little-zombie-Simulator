@@ -58,7 +58,7 @@ class Host {
   }
   /* ---- time ---- */
   step(m) {
-    const s = this.s, end = now() + (!this.local ? 40 : m.jump || m.jumpEvent ? 30 : m.speed > 300 ? 24 : 13), due = () => now() > end || now() - this.sent > 120;      // due: time to show something
+    const s = this.s, far = !this.local && (m.jump || m.jumpEvent), end = now() + (far ? 300 : !this.local ? 40 : m.jump || m.jumpEvent ? 30 : m.speed > 300 ? 24 : 13), due = () => now() > end || (!far && now() - this.sent > 120);      // due: time to show something. When time jumps, few pictures and much work: the page may be slow to draw
     let busy = false, hit = false;
     if (m.jump || m.jumpEvent) {
       s.focus = null; if (!m.jumpEvent) this.evBase = -1; else if (this.evBase < 0) this.evBase = s.events.length;

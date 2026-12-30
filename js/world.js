@@ -167,13 +167,15 @@ class World {
     if (left) heads.fill(-1);
     return table;
   }
-  far(z, all) {
-    const nice = z !== GATE && !!this.town && this.town[this.zoneNodes[z][0]] === 0, key = all && nice ? -10 - z : z; let t = this.tables.get(key);      // two tables for a place in Nice, so that the way does not depend on who asked before
-    if (!t || (all && !nice && !this.full.has(z))) {
-      t = new Uint8Array(this.n).fill(255);
-      this.home0 = nice && !all;      // on the way to a place in Nice nobody makes a detour through another town
-      this.spread(z === GATE ? this.exits : this.zoneNodes[z], all || z === GATE || nice ? 1e9 : 26000, t);
-      this.home0 = false; if (all || z === GATE) this.full.add(z); this.tables.set(key, t);
+  /* Ways towards a district, worked out only as far as needed. all = 0: from up to 2.6 km around; 1: from everywhere; 2: also through the towns around Nice.
+     On the way to a place in Nice nobody makes a detour through another town if there is a way without. The first two agree with each other, so the way does not depend on who asked before. */
+  far(z, all = 0) {
+    const nice = z !== GATE && !!this.town && this.town[this.zoneNodes[z][0]] === 0; if (z === GATE || (all && !nice)) all = 2;
+    const key = nice && all === 2 ? -10 - z : z; let t = this.tables.get(key);
+    if (!t || (all && !this.full.has(key))) {
+      t = new Uint8Array(this.n).fill(255); this.home0 = nice && all < 2;
+      this.spread(z === GATE ? this.exits : this.zoneNodes[z], all ? 1e9 : 26000, t);
+      this.home0 = false; if (all) this.full.add(key); this.tables.set(key, t);
     }
     return t;
   }
@@ -187,7 +189,7 @@ class World {
     if (v === dest) return v;
     let k; const z = dest === GATE ? GATE : this.zone[dest];
     if (z !== GATE && this.zone[v] === z) k = this.local(dest)[this.li[v]];
-    else { k = this.far(z)[v]; if (k === 255 && !(dest === GATE && this.isGate[v])) k = this.far(z, true)[v]; }
+    else { k = this.far(z)[v]; if (k === 255 && !(dest === GATE && this.isGate[v])) { k = this.far(z, 1)[v]; if (k === 255) k = this.far(z, 2)[v]; } }
     return k === 255 ? v : this.to[this.off[v] + k];
   }
 
