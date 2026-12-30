@@ -215,7 +215,8 @@ Object.assign(Z.Sim.prototype, {
   },
   zoneName(x, y) { const w = this.w, t = w.town[w.nodeAt(x, y)]; if (t) return w.towns[t]; let n = '', bd = Infinity; for (const [a, u, v] of PLACES) { const d = (u - x) ** 2 + (v - y) ** 2; if (d < bd) { bd = d; n = a; } } return n; },
   setUp(b) {                          // a barricade stands: neighbours say so, the army counts them
-    if (b.army) { this.fresh1++; return; } const n = this.place2(b).replace('in a side street', 'near ' + this.zoneName(b.x, b.y)); this.tweet('Neighbours', b.hold === undefined ? `We have blocked the street ${n}. Take another way.` : `Our barricade ${n} stands and we man it. Knock before you climb over.`, b.x, b.y);
+    if (b.army) { this.fresh1++; return; } if (this.t - (this.saidAt || -1e9) < 1200) { this.others = (this.others || 0) + 1; return; }      // one message in twenty minutes speaks for all
+    const more = this.others ? ` Since our last message residents have also blocked ${this.others} other street${this.others > 1 ? 's' : ''}.` : ''; this.saidAt = this.t; this.others = 0; const n = this.place2(b).replace('in a side street', 'near ' + this.zoneName(b.x, b.y)); this.tweet('Neighbours', (b.hold === undefined ? `We have blocked the street ${n}. Take another way.` : `Our barricade ${n} stands and we man it. Knock before you climb over.`) + more, b.x, b.y);
   },
   bulletin() {                        // the army every hour, the city every two hours and later every day
     const t = this.t; if (t % 3600 === 0 && this.fresh1) { this.tweet('Army', `${this.fresh1} new barricades in the last hours. ${this.walls.filter(b => b.army && b.done).length.toLocaleString('en')} are now held by the army.`); this.fresh1 = 0; }
