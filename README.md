@@ -30,7 +30,9 @@ Nobody disappears when they leave the screen; only the level of detail changes. 
 
 Everyone in the city is an individual, about 420,000 people in all. "Set up" can simulate 1 in 2, 4 or 10 instead; roads, trains and shops shrink along. Phones and computers with four cores or less start with 1 in 4.
 
-Speed: at 1 in 20, a day with survivors takes about 4 seconds in Node; at 1 in 4, about 45 seconds for the first day. A whole year with many survivors is therefore a long wait.
+Speed, measured in Node: at 1 in 4, a simulated minute in the first hours takes 100 to 150 ms, and up to twice that with a 3D view. At 1 in 10, a day with many zombies and many survivors takes about 10 seconds. Once no zombie is left, or nobody but zombies, a day takes under a second; if the first zombie dies before anyone notices, ordinary city life goes on and a day takes a few seconds. A whole year with many survivors is still a long wait.
+
+What is skipped to save time: roads where no car can move, zombies more than about 200 m from any living person in the street (they take a turn every 5 or 10 minutes, once the outbreak has slowed), and sounds that have not changed. With no zombie or bitten person left, the clock moves in steps of 5 minutes; with nobody else left, in steps of an hour.
 
 ## Rules
 
@@ -40,7 +42,7 @@ Nothing is scripted after the first person gets the virus. The outcome comes fro
 - **Turning time** is set on the main bar, from 10 seconds to 12 hours, and applies to every new bite, even mid-run.
 - **Sight:** people see 130° ahead, up to 45 m by day and 16 m at night, unless a wall blocks the view, and notice anything within 5 m. Zombies that can see have 25 m by day and 9 m at night.
 - **Blind zombies:** by default every zombie is blind and hunts by sound alone. The other settings are: some are blind, some are blind and the rest go blind after a number of days, or all can see.
-- **Noise:** walking is heard at about 10 m, running at 28 m, building a barricade at 45 m, a bite indoors at 45 m, a scream in the street at 110 m, a gunshot at 130 m. A building is louder the more people are awake in it (6 × the square root of their number, in metres). Zombies walk to the loudest sound, and try the doors of loud buildings more often.
+- **Noise:** walking is heard at about 10 m, running at 28 m, building a barricade at 45 m, a bite indoors at 45 m, a car at 80 m, a scream in the street at 110 m, a gunshot at 130 m, a busy road or a jam with horns at up to 140 m and a crash at 150 m (for two minutes). A loud road covers quieter sounds near it. "Sound map" shows the loudness everywhere. A building is louder the more people are awake in it (6 × the square root of their number, in metres). Zombies walk to the loudest sound, and try the doors of loud buildings more often.
 - **Light:** people awake at night light their windows; those who hide or barricade switch them off. Only zombies that can see are drawn to light.
 - **What people know:** first only that some people are violent. Then, in any order the evidence allows, that the bitten become zombies (which costs 15 points of trust), that zombies hunt by sound (they then keep quiet and sneak), and that crowded buildings attract them (they then prefer small groups). They learn by seeing it, or from family and people they trust.
 - **Street barricades:** someone who feels that there are many zombies on one side of a street and few on the other can block it from wall to wall. Neighbours who trust them help. One person needs about 15 minutes. One zombie batters it down in about 8 minutes, ten in under one; people can climb over in about eight seconds; cars cannot cross.
@@ -60,7 +62,8 @@ Nothing is scripted after the first person gets the virus. The outcome comes fro
 - **Choices:** a person who sees a zombie, is warned, or shares a building with a zombie chooses to hide at home, hide nearby, barricade, block a street, flee the city, fight or warn others. Bitten people either hide the bite and look for company, or reveal it and hide alone, and trusting people reveal it more often. Nobody can tell a hidden bite; a revealed one gets no door opened and others keep away. Zombies attack bitten people too, and a second bite halves the time left before turning. Patient zero does not know what the bite means and lives a normal day until turning. "Set up" changes how common each choice is. Click a person to choose for them.
 - **Door barricades:** furniture pushed against the street door, about 25 minutes for one person, faster with up to six. They keep most strangers out. One zombie needs about 3½ minutes to break a full one.
 - **Day one:** people who know go home and stay there. Nobody chooses to fight, block a street or join the militia before 06:00 on the second day; police can still put up barricades.
-- **Bravery** (0–100): from the second day, brave people go out to fight, or join the militia and man barricades near home. The others stay hidden. The average is in "Set up".
+- **Staying home:** once hidden at home, people go out only for food, to leave the city, or to join the militia. The exceptions are zombies breaking in and a choice you make for them.
+- **Bravery** (0–100): from the second day, brave people at home may join the militia and man barricades nearby; brave people caught outside may also fight or block a street. The others stay hidden. The average is in "Set up".
 - **Police** go in 15 minutes after the alarm and hunt zombies. When there are more than three zombies per officer (adjustable), they stop hunting, go to the areas with most safe people indoors, and block and man the streets around them.
 - **Manned barricades** are repaired, and the people behind them kill zombies across them.
 - **Closing the city** so that nobody gets in any more is optional and off by default.

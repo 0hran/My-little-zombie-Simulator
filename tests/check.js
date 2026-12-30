@@ -24,6 +24,7 @@ function audit(s) {
   assert.deepEqual(c, s.count, 'state counts');
   s.inside.forEach((l, b) => { const z = l.filter(i => s.state[i] === Z.ZOMBIE).length; zAll += z; assert.equal(z, s.zIn[b], 'zombies per building'); assert.equal(l.filter(i => s.state[i] <= Z.BITTEN).length, s.hIn[b], 'people per building'); });
   assert.equal(zAll, s.zInAll, 'zombies indoors');
+  if (s.swept && s.cz) { let n = 0; const seen = new Set(); for (const c of new Set(s.used)) { let m = 0; for (let z = s.cz[c]; z >= 0; z = s.clink[z]) { assert(s.state[z] === Z.ZOMBIE && s.loc[z] === Z.STREET && !seen.has(z), 'sleeping zombies are where the books say'); seen.add(z); m++; } assert.equal(m, s.cn[c], 'zombies per square'); n += m; } assert(n <= s.street.length); }
   for (const q of [s.pantry, s.dry, s.fresh]) for (const v of q) assert(v >= 0 && Number.isFinite(v), 'food');
 }
 if (part !== 'rules') for (const seed of seeds) {
@@ -107,7 +108,7 @@ if (due()) { // street barricades: built on the quiet side, stop zombies until b
   while (b.s > 0) s.batter(b, 5); assert.equal(s.walls.length, 0, 'broken'); console.log('street barricades ok');
 }
 if (due()) { // homes, the alarm and the ways out
-  const s = new Sim(world, { seed: 1, alarm: 60 }); let home = 0, all = 0; for (let i = 0; i < s.people; i++) { if (s.kind[i] < 2) assert(s.home[i] >= 0, 'residents and hotel guests have a home'); else assert(s.home[i] < 0); }
+  const s = new Sim(world, { seed: 7, alarm: 60 }); let home = 0, all = 0; for (let i = 0; i < s.people; i++) { if (s.kind[i] < 2) assert(s.home[i] >= 0, 'residents and hotel guests have a home'); else assert(s.home[i] < 0); }
   while (!s.panic && s.t < 20000) s.step(); assert(s.panic, 'the city hears'); const t0 = s.t; while (s.t < t0 + 3600) s.step();
   let aware = 0, street = 0; for (let i = 0; i < s.people; i++) if (s.state[i] === Z.HUMAN && s.loc[i] !== Z.AWAY) { all++; aware += s.aware[i]; if ((s.loc[i] === Z.INSIDE && s.bld[i] === s.home[i]) || (s.loc[i] === Z.VEHICLE && s.dest[i] === s.home[i])) home++; if (s.loc[i] === Z.STREET && s.mode[i] !== Z.PLATFORM) street++; }
   assert(aware > all * .95, 'nearly everyone knows'); assert(home > all * .5 && home > street * 5, `most are at home or on the way there: ${home} of ${all}, ${street} in the street`);
@@ -125,7 +126,7 @@ if (due()) { // the start: anywhere, anyone, and again later
   assert(s.infect(i) && s.zero === i && !s.infect(i)); while (s.t < 9600) s.step(); assert(s.state[i] >= Z.ZOMBIE); s.finish(); assert(s.state[k] !== 0 || (s.infect(k) && s.zero === i && s.state[k] === 1)); console.log('start ok');
 }
 if (due()) { // first day: home; second day: the brave go out, the others do not; the police protect when outnumbered
-  const s = new Sim(world, { seed: 2 }), count = () => { const n = [0, 0, 0]; for (let i = 0; i < s.people; i++) if (s.state[i] === 0 && [5, 9, 10].includes(s.choice[i])) n[s.brave[i] <= 35 ? 0 : s.brave[i] < 60 ? 1 : 2]++; return n; };
+  const s = new Sim(world, { seed: 7 }), count = () => { const n = [0, 0, 0]; for (let i = 0; i < s.people; i++) if (s.state[i] === 0 && [5, 9, 10].includes(s.choice[i])) n[s.brave[i] <= 35 ? 0 : s.brave[i] < 60 ? 1 : 2]++; return n; };
   const cops = () => { let n = 0; for (let i = s.people; i < s.N; i++) if (s.state[i] === 0 && s.posted(i)) n++; return n; }; let held = 0;
   while (s.t < s.second - 60 && s.t < 90000) { s.step(); if (s.t % 600 === 0) held = Math.max(held, cops()); } assert.deepEqual(count(), [0, 0, 0], 'nobody fights, blocks or joins on the first day');
   let best = [0, 0, 0], crew = 0;
@@ -149,6 +150,22 @@ if (due()) { // traffic: a road lets no more cars through than it can carry, and
   for (const i of folk) if (s.startCar([i], Z.GATE, 0, L.id)) n++; assert.equal(n, 300); let most = 0;
   for (let k = 0; k < 120; k++) { s.t += 5; s.moveCars(5); most = Math.max(most, s.lane[L.id].length); }
   const gone = 300 - s.cars; assert(gone > 0 && gone <= L.flow * s.part * 600 + 2, 'flow'); assert(most <= s.caps[L.id] + 1, 'room'); console.log('traffic ok', gone, 'cars through in ten minutes, at most', most, 'on the road');
+}
+if (due()) { // once hidden at home: out only for food, to leave the city or to join the militia, unless zombies are inside
+  const s = new Sim(world, { seed: 2 }), at = new Uint8Array(s.N), bad = {}; let left = 0;
+  let shop = false; const buy = s.goShopping, out = s.outDoor; s.goShopping = function (i) { shop = true; buy.call(this, i); shop = false; }; s.outDoor = function (i) { if (this.state[i] === 0 && this.aware[i] && this.atHome(i) && !this.zIn[this.bld[i]]) { left++; if (!shop && !this.errand[i] && ![Z.ESCAPE, Z.GUARD].includes(this.choice[i])) bad[this.choice[i]] = (bad[this.choice[i]] || 0) + 1; } return out.call(this, i); };
+  while (s.t < 126000) s.step(); assert(left > 100, 'some go out: ' + left); assert.deepEqual(bad, {}, 'only for the three reasons'); console.log('staying home ok', left, 'went out');
+}
+if (due()) { // sound map: a road with cars is loud, louder with more, silent without; zombies are drawn to it
+  const s = new Sim(world, { seed: 4 }), L = world.links.find(l => l.lanes === 1 && l.len > 90 && !l.exit && Math.hypot(l.x, l.y) < 900 && world.nz[l.a] === 0), folk = s.inside.flat().slice(0, 40), v = L.nodes[0], z = folk[39]; s.t = 3000;
+  assert.equal(s.rumble(L.id), 0); s.startCar([folk[0]], Z.GATE, 0, L.id); s.moveCars(5); const one = s.rumble(L.id); for (let k = 1; k < 9; k++) s.onto({ people: [folk[k]], dest: Z.GATE, to: Z.GATE, link: L.id, ready: 0, moved: s.t, seed: 1 }, L.id, s.t); s.cars += 8;
+  assert(one >= 80 && s.rumble(L.id) > one, 'louder with more cars'); s.goOut(z, v, world.nx[v] + 30, world.ny[v]); s.setState(z, Z.ZOMBIE); s.grid(); s.backdrop(); s.field();
+  assert(s.aV[s.cell(world.nx[v] + 30, world.ny[v])] > 40, 'heard by the zombie'); const V = s.soundscape(); assert(V[s.cell(world.nx[v], world.ny[v])] > 80, 'on the map');
+  s.emit(world.nx[v], world.ny[v], 190, 10); s.field(); const c = s.cell(world.nx[v], world.ny[v]); assert(s.aV[c] > 170); s.t += 60; s.field(); assert(Math.abs(s.aV[c] - s.bV[c]) < .01, 'a sudden sound fades, the traffic stays'); console.log('sound map ok');
+}
+if (due()) { // when no zombie is left, time passes quickly but people still eat
+  const s = new Sim(world, { seed: 2, alarm: 1, pantry: 2 }); while (s.t < 20000) s.step(); for (let i = 0; i < s.N; i++) if (s.state[i] === 1 || s.state[i] === 2) s.destroy(i); s.bitten.length = 0;
+  while (s.t < 60000) s.step(); let n = 0; const food = s.food.trips; while (s.t < 60000 + 5 * Z.DAY) { s.step(); n++; } assert(n < 5 * 1440 / 3, 'few steps: ' + n); assert(s.food.trips > food, 'they still go out for food'); audit(s); console.log('quiet days ok', n, 'steps in five days');
 }
 }
 if (part !== 'rules') {

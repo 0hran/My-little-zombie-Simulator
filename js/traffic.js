@@ -13,6 +13,7 @@ Object.assign(Z.Sim.prototype, {
     this.lane = Array.from({ length: n }, () => []);                  // cars on each link, first in first out
     this.yard = Array.from({ length: n }, () => []);                  // cars waiting to pull out into it
     this.part = this.o.density / 100; this.caps = Float32Array.from(w.links, l => Math.max(2, w.cap[l.id] * this.part ** .75)); this.jamGap = JAM / this.part ** .75;      // fewer people simulated: roads shrink along, so that jams stay the same
+    this.due = new Float64Array(n); this.seen = new Float64Array(n); this.carT = 0; this.stalled = new Map();      // due: when a road next needs a look; stalled: roads whose first car waits for room in this one
     this.credit = new Float32Array(n); this.wreck = new Uint16Array(n); this.onRoad = []; this.isOn = new Uint8Array(n);
     this.across = new Uint8Array(n); this.barrier = new Uint8Array(n); this.crashes = 0;      // cars lying across the road; roads cut by a street barricade
     this.cars = 0; this.wrecks = []; this.veh = new Array(this.N).fill(null); this.way = new Uint8Array(this.N); this.packed = new Uint8Array(this.N);
@@ -49,7 +50,7 @@ Object.assign(Z.Sim.prototype, {
   /* ---------------- cars ---------------- */
   roadsTo(z) {
     if (z !== GATE) return this.w.carTo(z);
-    if (!this.exitT || (this.t - this.exitAt >= (this.cars > 300 * this.part ? 300 : 7200) && this.cars)) {                  // drivers follow the news: jams count
+    if (!this.exitT || (this.t - this.exitAt >= (this.panic && this.cars > 300 * this.part ? 300 : 7200) && this.cars)) {                  // drivers follow the news: jams count
       const goals = this.w.links.filter(l => l.exit).map(l => l.id);
       this.exitT = this.w.drive(goals, l => { const c = this.lane[l.id].length; return l.len / l.speed + 4 + (this.closed(l.id) ? 1e5 : 0) + (c > .35 * this.caps[l.id] ? .8 * c / this.flow(l) : 0); }); this.exitAt = this.t;
     }
@@ -65,37 +66,47 @@ Object.assign(Z.Sim.prototype, {
     if (l < 0 || T.next[l] === -2) return false;
     const c = { people: people.slice(), dest, to, link: l, ready: 0, moved: this.t, seed: people[0] }, L = w.links[l];
     for (const p of people) { this.leave(p); this.loc[p] = VEHICLE; this.veh[p] = c; this.dest[p] = dest; this.mode[p] = TRAVEL; this.errand[p] = 0; this.x[p] = this.px[p] = L.x; this.y[p] = this.py[p] = L.y; if (this.diaries.has(p)) this.note(p, dest === GATE && this.aware[p] ? 'Drives off, trying to leave the city' : 'Drives off'); }
-    this.cars++; this.yard[l].push(c); this.wakeLink(l); return true;
+    this.cars++; this.yard[l].push(c); this.wakeLink(l); this.due[l] = 0; return true;
   },
   wakeLink(l) { if (!this.isOn[l]) { this.isOn[l] = 1; this.onRoad.push(l); } },
   onto(c, l, t) {
-    const L = this.w.links[l]; c.link = l; c.ready = t + L.len / L.speed; c.moved = this.t; c.past = false; this.lane[l].push(c); this.wakeLink(l);
+    const L = this.w.links[l]; c.link = l; c.ready = t + L.len / L.speed; c.moved = this.t; c.past = false; if (this.lane[l].push(c) === 1) this.due[l] = 0; this.wakeLink(l);
     for (const p of c.people) { this.x[p] = this.px[p] = L.x; this.y[p] = this.py[p] = L.y; }
   },
+  freed(l) { this.due[l] = 0; const q = this.stalled.get(l); if (q) { this.stalled.delete(l); for (const k of q) this.due[k] = 0; } },      // a car left this road: those waiting for the room can go
   moveCars(h) {                       // h seconds of traffic
     if (!this.cars) return;
-    const links = this.w.links, on = this.onRoad, t = this.t, m = on.length, s0 = this.r() * m | 0;
+    const links = this.w.links, on = this.onRoad, t = this.t, m = on.length, s0 = this.r() * m | 0, ct = this.carT += h, { due, seen, credit } = this;
     for (let k = 0; k < m; k++) {
-      const l = on[(k + s0) % m], L = links[l], q = this.lane[l], f = this.flow(L) * h;
-      this.credit[l] = Math.min(this.credit[l] + f, Math.max(1, f));
-      while (q.length && this.credit[l] >= 1) {
-        const c = q[0]; if (c.ready > t) break;
+      const l = on[(k + s0) % m]; if (due[l] > t) continue;                                          // nothing can move here yet
+      const L = links[l], q = this.lane[l], f = this.flow(L), e = Math.min(60, ct - seen[l]); let next = 0; seen[l] = ct;
+      credit[l] = Math.min(credit[l] + f * e, Math.max(1, f * h));
+      while (q.length && credit[l] >= 1) {
+        const c = q[0]; if (c.ready > t) { next = c.ready; break; }
         if (!c.past && this.closed(l)) {                                                            // the way ahead is cut: turns round, one car after the other
-          const back = L.back; if (back < 0 || t - c.moved < 20 || this.lane[back].length >= this.room(back)) break;
-          q.shift(); this.credit[l]--; this.onto(c, back, t); c.past = true; continue;
+          const back = L.back; if (back < 0 || t - c.moved < 20 || this.lane[back].length >= this.room(back)) { next = t + 15; break; }
+          q.shift(); this.freed(l); credit[l]--; this.onto(c, back, t); c.past = true; continue;
         }
-        const T = L.exit && c.to === GATE ? null : this.roadsTo(c.to); let go = T ? T.next[l] : -1;
+        const T = L.exit && c.to === GATE ? null : this.roadsTo(c.to), held = t - c.moved; let go = T ? T.next[l] : -1;
         const cut = go >= 0 && this.closed(go);
-        if (go >= 0 && (cut || (this.lane[go].length >= this.room(go) && t - c.moved > 45))) {                  // blocked: try another street that still leads there
+        if (go >= 0 && (cut || (held > 45 && this.lane[go].length >= this.room(go)))) {                  // blocked: try another street that still leads there
           let bt = T.time[go] + (cut ? 1500 : 240); for (const k2 of this.w.linkFrom.get(L.b) || []) if (k2 !== go && links[k2].b !== L.a && !links[k2].exit && !this.closed(k2) && this.lane[k2].length < this.room(k2) * .8 && T.time[k2] < bt) { bt = T.time[k2]; go = k2; }
         }
-        if (go >= 0 && this.closed(go)) break;
-        if (go >= 0 && this.lane[go].length >= this.room(go) && !(t - c.moved > 420 && this.r() < .004 * h)) break;      // no room ahead; after a long wait someone squeezes through
-        q.shift(); this.credit[l]--;
+        if (go >= 0 && this.closed(go)) { next = t + 20; break; }
+        if (go >= 0 && this.lane[go].length >= this.room(go) && !(held > 420 && this.r() < .004 * e)) {      // no room ahead; after a long wait someone squeezes through
+          const w = this.stalled.get(go); if (!w) this.stalled.set(go, [l]); else if (!w.includes(l)) w.push(l);
+          next = held < 45 ? t + 46 - held : t + 20; break;
+        }
+        q.shift(); this.freed(l); credit[l]--;
         if (go >= 0) this.onto(c, go, c.ready > t - h ? c.ready : t); else this.park(c, L, go);
       }
-      const y = this.yard[l]; let k2 = Math.ceil(h / 5);
-      while (y.length && k2-- > 0 && q.length < this.room(l) && !this.closed(l)) this.onto(y.shift(), l, t - this.r() * h);
+      const y = this.yard[l];
+      if (y.length) {
+        let k2 = Math.ceil(h / 5); const shut = this.closed(l), room = this.room(l);
+        while (y.length && k2-- > 0 && q.length < room && !shut) this.onto(y.shift(), l, t - this.r() * h);
+        if (y.length && !shut && q.length < room) next = 0;
+      }
+      due[l] = next;
     }
     for (let k = on.length - 1; k >= 0; k--) { const l = on[k]; if (!this.lane[l].length && !this.yard[l].length) { this.isOn[l] = 0; on[k] = on[on.length - 1]; on.pop(); } }
   },
@@ -123,7 +134,7 @@ Object.assign(Z.Sim.prototype, {
   /* everyone out; the car stays where it is and blocks part of the road */
   bail(c, why, crash = 0) {
     const w = this.w, l = c.link, L = w.links[l], k = this.lane[l].indexOf(c), y = this.yard[l].indexOf(c); let p = [L.x, L.y, 1, 0, L.a, 0];
-    if (k >= 0) { p = this.along(L, this.carAt(l, k, this.t)); this.lane[l].splice(k, 1); this.wreck[l]++; this.wrecks.push([p[0], p[1], p[2], p[3], c.seed, p[5], crash]); if (this.wrecks.length > 6000) this.wrecks.shift(); this.once('wreck', 'mark', 'First car left standing in the road', p[0], p[1]); }
+    if (k >= 0) { p = this.along(L, this.carAt(l, k, this.t)); this.lane[l].splice(k, 1); this.freed(l); this.wreck[l]++; this.wrecks.push([p[0], p[1], p[2], p[3], c.seed, p[5], crash]); if (this.wrecks.length > 6000) this.wrecks.shift(); this.once('wreck', 'mark', 'First car left standing in the road', p[0], p[1]); }
     else if (y >= 0) this.yard[l].splice(y, 1);
     this.cars--; const n = w.nodeAt(p[0], p[1]);
     for (const i of c.people) {
@@ -137,17 +148,18 @@ Object.assign(Z.Sim.prototype, {
     const l = c.link, L = this.w.links[l], q = this.lane[l], s = this.carAt(l, k, this.t), p = this.along(L, s);
     for (let j = 0; j < k; j++) q[j].past = true;                                                // already beyond this point
     this.across[l]++; if (L.lanes === 1 && L.back >= 0) { this.across[L.back]++; const r = this.lane[L.back]; for (let j = 0; j < r.length; j++) if (this.carAt(L.back, j, this.t) > L.len - s) r[j].past = true; }      // a narrow road is cut both ways
-    this.crashes++; this.exitAt = Math.min(this.exitAt, this.t - 240); this.emit(p[0], p[1], 90, 60); this.once('crash', 'mark', 'First car crash, the car blocks the road', p[0], p[1]);
+    this.due.fill(0); this.crashes++; this.exitAt = Math.min(this.exitAt, this.t - 240); this.emit(p[0], p[1], 150, 120); this.once('crash', 'mark', 'First car crash, the car blocks the road', p[0], p[1]);
     return this.bail(c, 'Swerves for a zombie and crashes, leaves the car', 1);
   },
   barriers() {                        // once a minute: which roads are cut by a street barricade
-    this.barrier.fill(0);
-    for (const b of this.walls) if (b.s >= 10) { if (!b.links) b.links = this.w.linksOver(b.from, b.to); for (const l of b.links) this.barrier[l] = 1; }
+    let cut = 0; this.barrier.fill(0);
+    for (const b of this.walls) if (b.s >= 10) { if (!b.links) b.links = this.w.linksOver(b.from, b.to); for (const l of b.links) { this.barrier[l] = 1; cut += (l + 1) * 7919 % 1000003; } }
+    if (cut !== this.cut) { this.cut = cut; this.due.fill(0); }
   },
   siege(dt) {                         // zombies in the road make drivers crash, and reach cars that cannot move
     if (!this.cars || !this.count[ZOMBIE]) return;
     for (const l of this.onRoad.slice()) {
-      const L = this.w.links[l], q = this.lane[l]; if (!q.length || !this.zNear(L.x, L.y)) continue;
+      const L = this.w.links[l], q = this.lane[l]; if (!q.length || !this.zNear(L.x, L.y) || !this.beset(l)) continue;
       for (let k = q.length - 1; k >= 0; k--) {
         const c = q[k]; if (!c) continue; const still = this.t - c.moved >= 30 && c.ready <= this.t; if (!still && c.ready <= this.t) continue;
         const p = this.along(L, this.carAt(l, k, this.t)), cell = this.cell(p[0], p[1]), n = this.cn[cell];
@@ -164,13 +176,25 @@ Object.assign(Z.Sim.prototype, {
       }
     }
   },
+  /* How far the cars on a road are heard, in metres: 80 for one car, up to 140 for a busy road or a jam that sounds its
+     horns. A calm queue only idles. Silent in tunnels. */
+  rumble(l) {
+    const q = this.lane[l]; if (!q.length) return 0;
+    const n = q.length / this.part ** .75, jam = q[0].ready < this.t - 60 && !this.panic; return Math.min(140, (jam ? 25 : 70) + (jam ? 5 : 10) * Math.sqrt(n));
+  },
+  earshot(l) {                        // the points of a road its noise comes from, about every 30 m
+    const w = this.w, L = w.links[l], o = []; for (const v of L.nodes) if (w.nz[v] > -2.5 && !o.some(u => (w.nx[u] - w.nx[v]) ** 2 + (w.ny[u] - w.ny[v]) ** 2 < 900)) o.push(v); return L.loud = o;
+  },
+  beset(l) {                          // any zombie in the squares this road runs through?
+    const L = this.w.links[l]; if (!L.cells) { const s = new Set(); for (let d = 0; d <= L.len; d += 3) { const p = this.along(L, d); s.add(this.cell(p[0], p[1])); } L.cells = Int32Array.from(s); }
+    for (const c of L.cells) if (this.cn[c]) return true; return false;
+  },
   patience() {                        // once a minute: some give up after a long time without moving
     if (!this.panic && !this.crashes && !this.walls.length) return;
     for (const l of this.onRoad.slice()) {
-      const q = this.lane[l], L = this.w.links[l], y = this.yard[l], walk = c => { for (const i of this.bail(c, 'Gives up on the jam and walks')) if (this.loc[i] === STREET && this.mode[i] !== DOWN) { if (this.aware[i]) this.way[i] = ONFOOT; this.act2w(i); } };
+      const q = this.lane[l], y = this.yard[l], walk = c => { for (const i of this.bail(c, 'Gives up on the jam and walks')) if (this.loc[i] === STREET && this.mode[i] !== DOWN) { if (this.aware[i]) this.way[i] = ONFOOT; this.act2w(i); } };
       if (y.length && this.closed(l)) for (const c of y.slice()) if (this.r() < .2) walk(c);
       if (!q.length) continue;
-      if (this.panic && q.length > .5 * this.caps[l]) this.emit(L.x, L.y, Math.min(80, 35 + 4 * Math.sqrt(q.length)), 60);                // engines and horns
       for (let k = q.length - 1; k >= 0; k--) { const c = q[k]; if ((this.panic || this.closed(l)) && this.t - c.moved > 1800 && this.r() < .012) walk(c); }
     }
   },

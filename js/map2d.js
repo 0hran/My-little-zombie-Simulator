@@ -71,7 +71,7 @@ class Map2D {
       else { const p = this.shape(i); if (q >= .01) { g.fillStyle = `rgba(74,138,36,${.2 + .8 * q})`; g.fill(p, 'evenodd'); } if (bar) { g.strokeStyle = '#ffd9a8'; g.lineWidth = Math.max(1.2 * pr / k, .8); g.stroke(p); } }
     }
     g.lineCap = 'round';
-    for (const l of sim.onRoad) {                                         // the fuller the road, the redder
+    if (this.sound) this.noise(sim, now, k, tx, ty, g, pr); else for (const l of sim.onRoad) {                                         // the fuller the road, the redder
       const L = sw.links[l], u = sim.lane[l].length / sim.caps[l]; if (u < .3 || !seen(L.x, L.y, 400)) continue;
       g.strokeStyle = u > .85 ? '#ff4d3a' : u > .55 ? '#ff8f3a' : '#ffc95a'; g.lineWidth = Math.max(1.7 * pr / k, 4); g.stroke(this.linkPath(l));
     }
@@ -109,6 +109,16 @@ class Map2D {
       const c = view.cam.position, t = view.ctl.target, a = Math.atan2(-(t.z - c.z), t.x - c.x), px = tx + c.x * k, py = ty + c.z * k, f = Math.atan(Math.tan(view.cam.fov * Math.PI / 360) * view.cam.aspect), L = Math.max(30 * pr, Math.hypot(t.x - c.x, t.z - c.z) * k * 1.3);
       g.fillStyle = 'rgba(255,217,168,.16)'; g.strokeStyle = '#ffd9a8'; g.lineWidth = 1.5 * pr; g.beginPath(); g.moveTo(px, py); g.lineTo(px + Math.cos(a - f) * L, py - Math.sin(a - f) * L); g.lineTo(px + Math.cos(a + f) * L, py - Math.sin(a + f) * L); g.closePath(); g.fill(); g.stroke();
     }
+  }
+  noise(sim, now, k, tx, ty, g, pr) {  // the sound map: what a zombie would hear, one pixel per square of 24 m
+    const w = this.w, c = this.hush || (this.hush = document.createElement('canvas'));
+    if (!this.heard || now - this.heard > 900 || this.heardBy !== sim) {
+      this.heard = now; this.heardBy = sim; const V = sim.soundscape(), q = c.getContext('2d'); if (c.width !== w.NX) { c.width = w.NX; c.height = w.NY; this.wave = q.createImageData(w.NX, w.NY); this.wavePx = new Uint32Array(this.wave.data.buffer); }
+      if (!this.ramp) this.ramp = Uint32Array.from({ length: 151 }, (_, r) => { const s = Math.min(1, r / 140), m = (a, b) => Math.round(a + (b - a) * s); return (Math.round(255 * Math.min(.8, r < 1 ? 0 : .08 + .8 * s)) << 24 | m(140, 246) << 16 | m(110, 255) << 8 | m(20, 214)) >>> 0; });
+      const P = this.wavePx; for (let j = 0; j < w.NY; j++) for (let i = 0, a = j * w.NX, b = (w.NY - 1 - j) * w.NX; i < w.NX; i++) P[b + i] = this.ramp[Math.min(150, V[a + i] | 0)];
+      q.putImageData(this.wave, 0, 0);
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(c, tx + w.x0 * k, ty - (w.y0 + w.NY * 24) * k, w.NX * 24 * k, w.NY * 24 * k); g.setTransform(k, 0, 0, -k, tx, ty);
   }
   people(sim, W, H, k, tx, ty, pr, alpha, slide) {   // written straight into pixels: there can be a hundred thousand
     const c = this.dots, g = c.getContext('2d'); if (c.width !== W || c.height !== H || !this.img) { c.width = W; c.height = H; this.img = g.createImageData(W, H); this.px = new Uint32Array(this.img.data.buffer); }
