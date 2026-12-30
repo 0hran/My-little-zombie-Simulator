@@ -53,9 +53,12 @@ for (const seed of seeds) {
   const [a, z] = s.inside.flat().filter(i => i !== s.zero), n = s.w.nodeAt(0, 0), X = s.w.nx[n], Y = s.w.ny[n];
   s.goOut(z, n, X + 18, Y); s.setState(z, Z.ZOMBIE); s.goOut(a, n, X, Y); s.t = 100 + a % 2;
   s.energy[a] = 0; while (s.state[a] === Z.HUMAN) s.attack(z, a, false);
-  assert(s.choice[a] >= 1 && s.choice[a] <= 6, 'an ordinary choice');
-  s.goOut(a, n, X, Y); s.choice[a] = 2; s.mode[a] = 0; s.nerve[a] = 0; s.head[a] = 0; s.buckets(); s.person(a); assert.equal(s.mode[a], Z.FLEE, 'runs from zombies');
-  const b = s.home[a]; s.bar[b] = 100; for (const k of s.inside[b]) s.trust[k] = 100; assert(s.admitted(b), 'let in like anyone');
+  assert(s.choice[a] === 7 || s.choice[a] === 8, 'hides the bite or reveals it');
+  s.goOut(a, n, X, Y); s.choice[a] = 8; s.mode[a] = 0; s.nerve[a] = 0; s.head[a] = 0; s.head[z] = Math.PI; s.buckets(); assert.equal(s.see(z, s.hp, 25, 9), a, 'zombies hunt the bitten'); s.person(a); assert.equal(s.mode[a], Z.FLEE, 'runs from zombies');
+  const b = s.inside.findIndex((l, q) => l.length > 3 && s.w.d.buildings[q].u > s.flats[q].length + 6 && q !== s.home[a]); s.bar[b] = 100; for (const k of s.inside[b]) s.trust[k] = 100;
+  assert(s.admitted(b, a), 'hidden bite: let in'); s.enter(a, b, -1); assert(s.unit[a] >= 0 && !s.alone(a), 'among people');
+  s.choose(a, 7); assert(s.loc[a] !== Z.INSIDE || s.alone(a), 'revealed: alone'); assert(!s.admitted(b, a), 'revealed: refused');
+  const left = s.turnAt[a] - s.t, n0 = s.bites; s.o.kill = 0; let q = 0; while (s.turnAt[a] - s.t === left && q++ < 99) s.attack(z, a, false); assert(s.turnAt[a] - s.t < left && s.bites === n0 && s.state[z] === Z.ZOMBIE, 'second bite, and nobody kills at 0');
   console.log('bitten ok');
 }
 { // trust: joins, takes in, opens; distrust: none of it

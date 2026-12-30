@@ -26,14 +26,24 @@ function start(from) {
   const local = []; for (let i = 0; i < sim.residents; i++) if (sim.home[i] >= 0 && i !== sim.zero && sim.kind[i] === 0 && Math.hypot(sim.x[i], sim.y[i]) < 260) local.push(i);
   for (let k = 0; k < 3 && local.length; k++) sim.track(local[(k * .31 + .17) * local.length | 0], true);      // three neighbours to start with
   if (d3) { d3.reset(sim); d3.focus(sim.x[sim.zero], sim.y[sim.zero], 120); }
-  who = -1; setFollow(true); acc = 0; jump = from; jumpEvent = false; play(true); shares(); panel();
+  who = -1; followPerson(-1); setFollow(true); acc = 0; jump = from; jumpEvent = false; play(true); shares(); panel();
 }
 function play(on) { playing = on; $('play').textContent = sim && sim.t >= sim.end ? 'Play again' : on ? 'Pause' : 'Play'; }
-function setFollow(on) { if (d3) { d3.follow = on; if (!on) d3.focusAt = null; } $('follow').setAttribute('aria-pressed', on); }
+let cam = -1, own = false;             // person the camera follows; own = the viewer picked the angle
+function followPerson(i) {
+  cam = i; own = false; if (d3) d3.chosen = who >= 0 ? who : i;
+  if (i >= 0) { setFollow(false); sim.track(i, true); if (view === 'map' && d3) document.querySelector('[data-v="both"]').click(); chase(); }
+  else if (d3) { d3.follow = false; d3.focusAt = null; }
+  $('fp').hidden = i < 0; if (i >= 0) $('fp').textContent = `Following ${sim.name[i]} ✕`;
+}
+function setFollow(on) { if (on && cam >= 0) followPerson(-1); if (d3) { d3.follow = on; if (!on) d3.focusAt = null; } $('follow').setAttribute('aria-pressed', on); }
 function chase() {                    // where the action is
+  if (d3 && cam >= 0) {
+    if (sim.loc[cam] === Z.AWAY) return;
+    d3.follow = !own; d3.focus(sim.x[cam], sim.y[cam], own ? 0 : 40); return;
+  }
   if (!d3 || !d3.follow) return;
   const n = sim.noises, z = sim.zero;
-  if (who >= 0 && sim.loc[who] !== Z.AWAY) { d3.focus(sim.x[who], sim.y[who], 40); return; }
   if (n.length < 5 && sim.loc[z] !== Z.AWAY) { d3.focus(sim.x[z], sim.y[z], 55); return; }
   const l = n.slice(-8); if (!l.length) return;
   let best = l[0], bs = Infinity;
@@ -119,7 +129,7 @@ function panel() {
   el.querySelectorAll('.fs').forEach((e, k) => { e.textContent = `${b.food[k][1] || 'Unnamed'} (${b.food[k][0]})`; });
   el.scrollTop = top;
 }
-const stance = i => { const v = sim.open(i); return v === 0 ? 'Distrustful: keeps away from others and does not cooperate' : v === 1 ? 'Trusting: joins others, helps and opens the door' : 'Wary: sometimes cooperates'; };
+const stance = i => { if (sim.choice[i] === 7) return 'Everyone knows about the bite and keeps away'; if (sim.choice[i] === 8) return 'Acts friendly so nobody notices the bite'; const v = sim.open(i); return v === 0 ? 'Distrustful: keeps away from others and does not cooperate' : v === 1 ? 'Trusting: joins others, helps and opens the door' : 'Wary: sometimes cooperates'; };
 function doingNow(i) {
   if (sim.state[i] === Z.ZOMBIE) return sim.t - sim.born[i] < sim.o.runDays * Z.DAY ? 'Can run' : 'Slow';
   if (sim.asleep[i]) return 'Asleep';
@@ -149,8 +159,8 @@ $('cast').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.d
 function person(el) {
   const i = who, s = sim.state[i], b = world.d.buildings, at = sim.loc[i] === Z.INSIDE ? 'inside ' + (b[sim.bld[i]].n || 'a building') : sim.loc[i] === Z.AWAY ? 'out of the area' : 'in the street';
   const kind = ['Resident', 'Hotel guest', 'Day visitor', 'Police officer'][sim.kind[i]], state = ['Healthy', 'Bitten', 'Zombie', 'Dead'][s], on = sim.diaries.has(i), top = el.scrollTop;
-  const can = s <= 1 && sim.kind[i] !== 3 && sim.loc[i] !== Z.AWAY, opt = s === 0 ? [1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6, 7];
-  el.innerHTML = '<button class="x" aria-label="Close">✕</button><h2></h2><p class="k"></p><p class="c"></p>' + (s <= 1 ? '<div class="bars">' + [['Energy', sim.energy[i], Math.round(sim.energy[i])], ['Cardio', sim.cardio[i], Math.round(sim.cardio[i])], ['Trust', sim.trust[i], Math.round(sim.trust[i])], (q => [sim.home[i] >= 0 ? 'Food at home' : 'Food', q * 10, `${q.toFixed(1)} days`])(sim.home[i] >= 0 ? sim.pantry[sim.grp[i]] / sim.gPeople[sim.grp[i]].length : sim.stock(i)), ['Missed meals', sim.hunger[i] / sim.limit[i] * 100, `${sim.hunger[i].toFixed(1)} days`]].map(([n, v, t]) => `<span>${n}</span><i><b style="width:${Math.min(100, v)}%"></b></i><span>${t}</span>`).join('') + '</div>' : '') + `<div class="opts"><button data-track>${on ? 'Stop tracking' : 'Track this person'}</button></div>` + (can ? '<p style="margin-top:12px"><b>Choose for them</b></p><div class="opts">' + opt.filter(c => c !== 1 || sim.home[i] >= 0).map(c => `<button data-c="${c}" aria-pressed="${sim.choice[i] === c}">${Z.CHOICES[c]}</button>`).join('') + '</div>' : '') + (on ? '<ol class="diary"></ol>' : '');
+  const can = s <= 1 && sim.kind[i] !== 3 && sim.loc[i] !== Z.AWAY, opt = s === 0 ? [1, 2, 3, 4, 5, 6] : [8, 7, 3, 4, 5, 6];
+  el.innerHTML = '<button class="x" aria-label="Close">✕</button><h2></h2><p class="k"></p><p class="c"></p>' + (s <= 1 ? '<div class="bars">' + [['Energy', sim.energy[i], Math.round(sim.energy[i])], ['Cardio', sim.cardio[i], Math.round(sim.cardio[i])], ['Trust', sim.trust[i], Math.round(sim.trust[i])], (q => [sim.home[i] >= 0 ? 'Food at home' : 'Food', q * 10, `${q.toFixed(1)} days`])(sim.home[i] >= 0 ? sim.pantry[sim.grp[i]] / sim.gPeople[sim.grp[i]].length : sim.stock(i)), ['Missed meals', sim.hunger[i] / sim.limit[i] * 100, `${sim.hunger[i].toFixed(1)} days`]].map(([n, v, t]) => `<span>${n}</span><i><b style="width:${Math.min(100, v)}%"></b></i><span>${t}</span>`).join('') + '</div>' : '') + `<div class="opts"><button data-follow aria-pressed="${cam === i}">${cam === i ? 'Stop following' : 'Follow with camera'}</button><button data-track>${on ? 'Stop tracking' : 'Track this person'}</button></div>` + (can ? '<p style="margin-top:12px"><b>Choose for them</b></p><div class="opts">' + opt.filter(c => c !== 1 || sim.home[i] >= 0).map(c => `<button data-c="${c}" aria-pressed="${sim.choice[i] === c}">${Z.CHOICES[c]}</button>`).join('') + '</div>' : '') + (on ? '<ol class="diary"></ol>' : '');
   el.querySelector('h2').textContent = `${sim.name[i]}, ${sim.age[i]}`;
   if (on) el.querySelector('.diary').replaceChildren(...sim.diaries.get(i).slice(-14).reverse().map(e => { const li = document.createElement('li'), t = document.createElement('time'); t.textContent = stamp(e.t); li.append(t, e.text); return li; }));
   el.scrollTop = top;
@@ -159,12 +169,16 @@ function person(el) {
 }
 $('bld').addEventListener('click', e => {
   const c = e.target.closest('[data-c]');
-  if (e.target.closest('[data-track]')) { sim.track(who, !sim.diaries.has(who)); panel(); cast(); return; }
+  if (e.target.closest('[data-follow]')) { followPerson(cam === who ? -1 : who); panel(); cast(); return; }
+  if (e.target.closest('[data-track]')) { if (cam === who) followPerson(-1); sim.track(who, !sim.diaries.has(who)); panel(); cast(); return; }
   if (c && who >= 0) { sim.choose(who, +c.dataset.c, true); panel(); return; }
   if (e.target.closest('.x')) select(-1);
   if (e.target.closest('.from')) { opts.origin = selected; start(8380); }
 });
-function select(i, p = -1) { selected = i; who = p; if (d3) d3.chosen = p; if (p >= 0) setFollow(true); shares(); panel(); }
+function select(i, p = -1) {
+  selected = i; who = p; if (d3) d3.chosen = p >= 0 ? p : cam;
+  if (p >= 0 && cam < 0 && d3 && sim.loc[p] !== Z.AWAY) { setFollow(false); d3.focus(sim.x[p], sim.y[p], 40); }      // one look; the button keeps following
+  shares(); panel(); }
 
 /* ---- log ---- */
 function table() {
@@ -207,12 +221,13 @@ $('incub').onchange = e => { opts.incubation = sim.o.incubation = +e.target.valu
 $('views').onclick = e => { const b = e.target.closest('button'); if (b) { view = $('main').dataset.v = b.dataset.v; press($('views'), b); } };
 $('half').onclick = () => { jump = Math.min(sim.end, Math.max(jump, sim.t) + 3600); };
 $('nextev').onclick = () => { jumpEvent = true; };
-$('follow').onclick = () => setFollow(d3 && !d3.follow);
-$('square').onclick = () => { setFollow(false); if (d3) d3.focus(0, 15, 190); };
+$('follow').onclick = () => setFollow(cam >= 0 || (d3 && !d3.follow));
+$('fp').onclick = () => { followPerson(-1); panel(); };
+$('square').onclick = () => { followPerson(-1); setFollow(false); if (d3) d3.focus(0, 15, 190); };
 $('fit').onclick = () => map.fit();
 $('tableb').onclick = () => { table(); $('tabled').showModal(); };
 $('tclose').onclick = () => $('tabled').close();
-const F = { runspeed: ['runSpeed', v => `${(+v).toFixed(1)} m/s`], speed: ['zombieSpeed', v => `${(+v).toFixed(1)} m/s`], police: ['police', v => v], cardio: ['cardio', v => v], trust: ['trust', v => v], pantry: ['pantry', v => `${v} days`], flee: ['flee', v => v + '%'], curious: ['curious', v => v + '%'] };
+const F = { kill: ['kill', v => v == 0 ? 'never' : `×${(v / 100).toFixed(1)}`], runspeed: ['runSpeed', v => `${(+v).toFixed(1)} m/s`], speed: ['zombieSpeed', v => `${(+v).toFixed(1)} m/s`], police: ['police', v => v], cardio: ['cardio', v => v], trust: ['trust', v => v], pantry: ['pantry', v => `${v} days`], flee: ['flee', v => v + '%'], curious: ['curious', v => v + '%'] };
 const mix = [1, 2, 3, 4, 5, 6];
 $('mix').innerHTML = mix.map(c => `<label>${Z.CHOICES[c]} <output id="o-c${c}"></output><input id="c${c}" type="range" min="0" max="100" step="1"></label>`).join('');
 const mixf = [0, 1, 2, 3];
@@ -236,14 +251,14 @@ async function boot(saved) {
   if (opts.incubation) $('incub').value = opts.incubation; else opts.incubation = +$('incub').value;
   const data = await (await fetch('data/massena.json')).json();
   world = new Z.World(data);
-  map = new Map2D($('cv'), data, (x, y, b) => { if (d3) { setFollow(false); d3.focus(x, y, 110); } select(b); });
+  map = new Map2D($('cv'), data, (x, y, b) => { if (d3) { followPerson(-1); setFollow(false); d3.focus(x, y, 110); } select(b); });
   try { d3 = new View3D($('gl'), data); } catch (e) { console.error(e); }
   $('load').hidden = !!d3;
   if (!d3) $('load').textContent = 'This browser cannot show the 3D view (WebGL is off). The map still works.';
   else {
     let p = null; const c = $('gl');
-    c.addEventListener('pointerdown', e => { p = [e.clientX, e.clientY]; setFollow(false); });
-    c.addEventListener('wheel', () => setFollow(false), { passive: true });
+    c.addEventListener('pointerdown', e => { p = [e.clientX, e.clientY]; if (cam >= 0) own = true; else setFollow(false); });
+    c.addEventListener('wheel', () => { if (cam >= 0) own = true; else setFollow(false); }, { passive: true });
     c.addEventListener('pointerup', e => { if (p && Math.hypot(e.clientX - p[0], e.clientY - p[1]) < 5) { const q = d3.person(e.clientX, e.clientY); q >= 0 ? select(-1, q) : select(d3.pick(e.clientX, e.clientY)); } p = null; });
   }
   start(8380);                       // the page opens at 08:19, minutes before patient zero turns
