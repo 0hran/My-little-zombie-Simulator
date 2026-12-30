@@ -8,10 +8,10 @@ class View3D {
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.shadowMap.autoUpdate = false;
     r.outputEncoding = THREE.sRGBEncoding;
     this.scene = new THREE.Scene(); this.scene.fog = new THREE.Fog(0xffffff, 500, 1700);
-    this.cam = new THREE.PerspectiveCamera(42, 1, 1, 4000);
+    this.cam = new THREE.PerspectiveCamera(42, 1, .5, 4000);
     this.cam.position.set(70, 95, 165);
     const c = this.ctl = new THREE.OrbitControls(this.cam, canvas);
-    c.enableDamping = true; c.maxPolarAngle = 1.5; c.minDistance = 12; c.maxDistance = 900; c.target.set(0, 2, 0);
+    c.enableDamping = true; c.maxPolarAngle = 1.5; c.minDistance = 3; c.maxDistance = 900; c.target.set(0, 2, 0);
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x8a7566, .6); this.scene.add(this.hemi);
     const s = this.sun = new THREE.DirectionalLight(0xffffff, 1);
     s.castShadow = true; s.shadow.mapSize.set(2048, 2048); s.shadow.bias = -.0006; s.shadow.normalBias = .4;
@@ -245,34 +245,15 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
   }
   crowd() {
     const box = (w, h, d, x, y, z, rx) => { const g = new THREE.BoxGeometry(w, h, d); if (rx) g.rotateX(rx); return g.translate(x, y, z); };
-    const head = y => new THREE.IcosahedronGeometry(.15, 1).translate(0, y, .02);
-    const human = this.merge([[box(.15, .85, .17, -.11, .42, .08, -.18), 0x6d6d78], [box(.15, .85, .17, .11, .42, -.08, .18), 0x6d6d78], [box(.46, .66, .25, 0, 1.14, 0), 0xffffff], [box(.1, .6, .12, -.29, 1.12, 0), 0xdddddd], [box(.1, .6, .12, .29, 1.12, 0), 0xdddddd], [head(1.62), 0xffd9b8]]);
-    const zed = this.merge([[box(.15, .85, .17, -.12, .42, .12, -.28), 0x4c4a40], [box(.15, .85, .17, .12, .42, -.06, .14), 0x4c4a40], [box(.46, .66, .25, 0, 1.12, .06, .22), 0xb9c79a], [box(.1, .1, .66, -.22, 1.3, .42), 0xffffff], [box(.1, .1, .66, .22, 1.22, .42), 0xffffff], [head(1.58), 0xffffff]]);
-    const MAX = this.max = 7000, mk = g => {
-      const m = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }), MAX);
-      m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAX * 3), 3); m.frustumCulled = false; m.castShadow = false; this.scene.add(m); return m;
-    };
-    this.hm = mk(human); this.zm = mk(zed);
+    this.people = new Figures(this.scene, PEOPLE); this.fleet = new Vehicles(this.r, this.scene);
     const plank = (y, r) => { const g = new THREE.BoxGeometry(3.4, .34, .16); g.rotateZ(r); return g.translate(0, y, 0); };
     this.planks = new THREE.InstancedMesh(this.merge([[plank(.7, .12), 0xc98a45], [plank(1.4, -.14), 0xb87838], [plank(2.1, .08), 0xd79a55], [box(1.1, 1.2, .9, -.9, .6, .2), 0x8a5a34], [box(.9, .8, .9, .7, .4, .3), 0x6f7f96]]), new THREE.MeshLambertMaterial({ vertexColors: true }), 4000);
     this.planks.frustumCulled = false; this.scene.add(this.planks); this.dummy = new THREE.Object3D();
     this.heap = new THREE.InstancedMesh(this.merge([[box(2.1, .75, 1.7, 0, .5, 0), 0x7d8794], [box(1.3, .6, 1.5, 0, 1.15, 0), 0x39404c], [box(.8, 1, .8, -.7, 1.9, .1, .2), 0x4f7a4a], [box(1.9, .25, .5, .1, 1.7, .5, .3), 0xc98a45], [box(1.8, .2, .5, 0, 2.2, -.2, -.25), 0xb87838], [box(.7, .7, .7, .6, 1.9, -.2, .1), 0x8a5a34]]), new THREE.MeshLambertMaterial({ vertexColors: true }), 1500);
     this.heap.count = 0; this.heap.frustumCulled = false; this.scene.add(this.heap);
-    const inst = (g, n) => { const m = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }), n); m.count = 0; m.frustumCulled = false; m.castShadow = true; this.scene.add(m); return m; };
-    const wheel = (x, z) => box(.24, .62, .62, x, .31, z), carG = this.merge([[box(1.75, .62, 4.1, 0, .72, 0), 0xffffff], [box(1.5, .55, 2.1, 0, 1.28, -.2), 0x2c3440], [box(1.42, .06, 1.9, 0, 1.58, -.2), 0xffffff], [wheel(-.8, 1.3), 0x1c1a20], [wheel(.8, 1.3), 0x1c1a20], [wheel(-.8, -1.3), 0x1c1a20], [wheel(.8, -1.3), 0x1c1a20]]);
-    this.cars = inst(carG, 4000); this.cars.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(12000), 3);
-    this.engines = inst(this.merge([[box(2.4, 2, 5.2, 0, 1.75, -1), 0xc8281e], [box(2.4, 1.9, 1.7, 0, 1.6, 2.6), 0xc8281e], [box(2.42, .75, 1.2, 0, 2, 2.75), 0x26323d], [box(2.46, .28, 7, 0, 1.3, 0), 0xf3f1ec], [box(1.7, .2, .4, 0, 2.68, 2.5), 0x2a7bff], [box(.5, .12, 4.4, 0, 2.85, -1.2), 0xb9bcc2], ...[[-1, 2.3], [1, 2.3], [-1, -2.2], [1, -2.2]].map(([x, z]) => [box(.35, .95, .95, x * 1.05, .48, z), 0x1c1a20])]), 60); this.engines.frustumCulled = false;
-    this.train = inst(this.merge([[box(2.8, 2.7, 17.4, 0, 2.1, 0), 0xe9e6e2], [box(2.84, .9, 16.4, 0, 2.5, 0), 0x27303c], [box(2.86, .5, 17.4, 0, 1.1, 0), 0x2f6fb0], [box(2.2, .7, 15, 0, .5, 0), 0x2a272e]]), 96);
-    const white = 0xf3f1ec, glass = 0x26323d, hull = (w, h, l, c) => { const s = new THREE.Shape([[-w / 2, -l / 2], [w / 2, -l / 2], [w / 2, l * .2], [0, l / 2], [-w / 2, l * .2]].map(p => new THREE.Vector2(...p))), g = new THREE.ExtrudeGeometry(s, { depth: h, bevelEnabled: false }); g.rotateX(-Math.PI / 2); g.rotateY(Math.PI); g.deleteAttribute('uv'); return [g, c]; };
-    this.boats = [0, 0,
-      inst(this.merge([hull(14, 5, 72, white), [box(13.2, 3, 48, 0, 6.4, -6), white], [box(13.4, 1.2, 46, 0, 6.8, -6), glass], [box(11, 3, 32, 0, 9.4, -8), white], [box(11.2, 1.2, 30, 0, 9.8, -8), glass], [box(12, 2.6, 6, 0, 9.4, 14), 0x2f6fb0], [box(3, 5, 5, 0, 13, -16), 0x2f6fb0]]), 40),
-      inst(this.merge([hull(4, 1.8, 14, white), [box(3, 1.2, 6, 0, 2.4, -1), glass], [box(2.8, .3, 5.4, 0, 3.15, -1.2), white], [box(3, .15, 2.6, 0, 1.85, -5.2), 0xb98a58]]), 500),
-      inst(this.merge([hull(6, 2, 20, 0xe8762c), [box(4, 2.4, 5, 0, 3.2, 3), white], [box(4.1, .9, 4, 0, 3.6, 3.2), glass]]), 60)];
-    for (const m of this.boats) if (m) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(1500).fill(1), 3);
-    this.rescue = new THREE.Group(); this.scene.add(this.rescue); this.big = this.merge([hull(26, 11, 180, 0x9aa4ad), [box(22, 9, 50, 0, 15, -40), 0xc3cad0], [box(22.3, 2, 48, 0, 17, -40), glass], [box(8, 9, 8, 0, 23, -44), 0xc3cad0], [box(20, .4, 70, 0, 11.2, 25), 0x6d757c]]);
+    this.rescue = new THREE.Group(); this.scene.add(this.rescue);
     this.jetty = this.merge([[box(8, .8, 7.6, 0, .5, 0), 0xd9c27a], [box(.3, 1, 7.6, -3.8, 1.2, 0), 0xe8762c], [box(.3, 1, 7.6, 3.8, 1.2, 0), 0xe8762c]]);
-    this.trams = inst(this.merge([[box(2.65, 2.5, 8.5, 0, 1.85, 0), 0xf1efec], [box(2.69, 1.15, 7.6, 0, 2.05, 0), 0x232b35], [box(2.3, .25, 7, 0, 3.2, 0), 0xb9bcc2], [box(2.68, .3, 8.5, 0, .75, 0), 0xc3d3dc]]), 200);
-    for (const [m, n] of [[this.train, 96], [this.trams, 200]]) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3 * n).fill(1), 3);
+    this.plain = new THREE.MeshLambertMaterial({ vertexColors: true });
     const fan = new THREE.CircleGeometry(1, 24, -1.137, 2.274); fan.rotateX(-Math.PI / 2);      // 130 degrees, facing east
     this.fan = new THREE.Mesh(fan, new THREE.MeshBasicMaterial({ color: 0xffd9a8, transparent: true, opacity: .3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -20, polygonOffsetUnits: -100, side: THREE.DoubleSide })); this.scene.add(this.fan);
     const rim = [0, 0, 0]; for (let k = 0; k <= 24; k++) { const q = -1.137 + 2.274 * k / 24; rim.push(Math.cos(q), 0, -Math.sin(q)); }
@@ -282,13 +263,13 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
     this.mark = new THREE.Mesh(new THREE.RingGeometry(.8, 1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd9a8, polygonOffset: true, polygonOffsetFactor: -22, polygonOffsetUnits: -110 })); this.scene.add(this.mark);
     this.pin = new THREE.Mesh(new THREE.ConeGeometry(1.1, 2.6, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: 0xff5fae })); this.scene.add(this.pin);
     const lin = h => { const c = new THREE.Color(h).convertSRGBToLinear(); return [c.r, c.g, c.b]; };
-    this.shirts = [0xd9d5dd, 0xcfcad2, 0xe2dcd6, 0xc9ccd4, 0xdad3cd].map(lin); this.pink = lin(0xf0509f); this.purple = [lin(0x9a4cf0), lin(0x7f36d6)]; this.white = lin(0xffffff); this.police = lin(0x1f6fe8); this.army = lin(0x2f9e3f); this.fire = lin(0xe02a1f); this.dead = lin(0x5a5248);
+    this.tops = [0xe9e6df, 0x23262d, 0x2f4a6d, 0x7c8792, 0xa63d3a, 0x5b6b4c, 0xd6c7a8, 0x3c5a57, 0xc77f4a, 0x8a94a8, 0x6b3f4c, 0x4b4a48, 0xb9c6d3, 0x7a5a42, 0xe2b9b4, 0x456a92].map(lin); this.navy = lin(0x1f2946); this.fire = lin(0x1c2239); this.white = lin(0xffffff);
   }
   flashes() {
     { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(new Float32Array(240), 3)); q.setDrawRange(0, 0); this.tracers = new THREE.LineSegments(q, new THREE.LineBasicMaterial({ color: 0xfff0a0 })); this.tracers.frustumCulled = false; this.scene.add(this.tracers); }      // shots
     this.rings = Array.from({ length: 16 }, () => { const m = new THREE.Mesh(new THREE.RingGeometry(.86, 1, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff5fae, transparent: true, depthWrite: false })); m.visible = false; this.scene.add(m); return m; });
   }
-  reset(sim) { this.sim = sim; this.yaw = new Float32Array(sim.N); this.focusAt = null; this.follow = true; }
+  reset(sim) { this.sim = sim; this.yaw = new Float32Array(sim.N); this.gait = new Float32Array(sim.N); this.gx = new Float32Array(sim.N); this.gy = new Float32Array(sim.N); this.focusAt = null; this.follow = true; }
   updateBuildings(live, ill, selected, bare) {   // shares of people awake with the light on and of infected, 0..1, by building
     this.ids.forEach((b, i) => { this.info[4 * i] = live[b] * 255; this.info[4 * i + 1] = ill[b] * 255; this.info[4 * i + 2] = b === selected ? 255 : 0; this.info[4 * i + 3] = !bare ? 255 : bare[b] === 1 ? 0 : bare[b] === 2 && this.living ? 128 : 255; });
     this.infoTex.needsUpdate = true;
@@ -317,7 +298,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
     this.sun.color.set(a[2]).lerp(new THREE.Color(b[2]), u); this.sun.intensity = (a[3] + (b[3] - a[3]) * u) * .72; this.hemi.intensity = (a[4] + (b[4] - a[4]) * u) * .8;
     const day = h > 6.3 && h < 20.5, ang = day ? (h - 6) / 14.7 * Math.PI : 1.9, el = Math.max(.22, Math.sin(ang)) * (day ? 1 : .8);
     this.sunDir = new THREE.Vector3(Math.cos(ang) * 1.1, el, .55).normalize();
-    const night = this.uni.uNight.value = Math.min(1, Math.max(0, h > 13 ? (h - 19.6) / 1.4 : (7 - h) / .9)) * (h > 28.8 ? Math.max(.2, 30 - h) : 1);
+    const night = this.uni.uNight.value = Math.min(1, Math.max(0, h > 13 ? (h - 19.6) / 1.4 : (7 - h) / .9)) * (h > 28.8 ? Math.max(.2, 30 - h) : 1); this.fleet.day(1 - night);
     this.fig.emissiveIntensity = night * .95; this.fig.emissive.setHSL((t / 2400) % 1, .75, .55);
   }
   focus(x, y, dist) {                  // glide to a place, or cut to it when it is far away
@@ -351,36 +332,31 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
       if (el && dx.length() < .004 && !this.follow) this.focusAt = null;
     }
     this.was = now; this.ctl.update();
-    const floor = this.w.alt(this.cam.position.x, -this.cam.position.z) + 2; if (this.cam.position.y < floor) this.cam.position.y = floor;
+    const floor = this.w.alt(this.cam.position.x, -this.cam.position.z) + .9; if (this.cam.position.y < floor) this.cam.position.y = floor;
     if (!this.focusAt) { const u = 2 + this.w.alt(this.ctl.target.x, -this.ctl.target.z) - this.ctl.target.y; if (Math.abs(u) > 3) { const k = (u - Math.sign(u) * 3) * .1; this.ctl.target.y += k; this.cam.position.y += k; } }      // panning over a hill
     this.sky(s.t); const away = this.cam.position.distanceTo(this.ctl.target); this.scene.fog.near = away + 170; this.scene.fog.far = away + 640;
     const tg = this.ctl.target; this.sun.target.position.copy(tg); this.sun.position.copy(tg).addScaledVector(this.sunDir, 700);
     if (this.frame++ % 12 === 0) this.r.shadowMap.needsUpdate = true;
 
-    const dist = this.cam.position.distanceTo(tg), scale = Math.min(5, Math.max(1.15, dist / 62)), body = 1.05, far = Math.max(420, dist * 1.8) ** 2;
-    const H = this.hm.instanceMatrix.array, Z = this.zm.instanceMatrix.array, HC = this.hm.instanceColor.array, ZC = this.zm.instanceColor.array;
-    let nh = 0, nz = 0; const w3 = this.w, cx = this.cam.position.x, cy = -this.cam.position.z, tau = now / 1000;
-    const put = (M, k, x, y, up, a, lie) => {
-      const c = Math.cos(a) * body, q = Math.sin(a) * body, o = k * 16;      // people keep their size: only pins and names grow with the distance
-      if (lie) { M[o] = c; M[o + 1] = 0; M[o + 2] = -q; M[o + 4] = q; M[o + 5] = 0; M[o + 6] = c; M[o + 8] = 0; M[o + 9] = body; M[o + 10] = 0; }
-      else { M[o] = c; M[o + 1] = 0; M[o + 2] = -q; M[o + 4] = 0; M[o + 5] = body; M[o + 6] = 0; M[o + 8] = q; M[o + 9] = 0; M[o + 10] = c; }
-      M[o + 3] = M[o + 7] = M[o + 11] = 0; M[o + 12] = x; M[o + 13] = up + w3.alt(x, y); M[o + 14] = -y; M[o + 15] = 1;
+    const dist = this.cam.position.distanceTo(tg), scale = Math.min(5, Math.max(1.15, dist / 62)), far = Math.max(420, dist * 1.8) ** 2;
+    const w3 = this.w, cx = this.cam.position.x, cy = -this.cam.position.z, cz = this.cam.position.y, tau = now / 1000, PF = this.people, live = Math.min(3, (this.clock ? now - this.clock : 16) / 16.7); this.clock = now; PF.begin(); this.fleet.begin(); let drawn = 0;
+    const who = i => { const h = (i * 2654435761 >>> 0) / 4294967296, k = s.kind[i]; return k === 4 ? 8 : k === 3 ? (h < .3 ? 7 : 6) : s.aware[i] === 3 ? (h < .25 ? 10 : 9) : h < .27 ? 0 : h < .54 ? 1 : h < .68 ? 2 : h < .84 ? 3 : h < .92 ? 4 : 5; };
+    const put = (i, x, y, z, yaw, clip, dead) => {
+      if (drawn >= 9000) return; drawn++; const h = i * 40503 >>> 0, W = who(i), old = W === 4 || W === 5, sk = [0, 5, 1, 0, 2, 5, 3, 1, 4, 0][h % 10], hair = old ? 5 + (h >> 3) % 2 : sk > 1 && sk < 5 ? [2, 0][(h >> 4) % 2] : [0, 1, 2, 3, 4, 1][(h >> 4) % 6], look = (dead > 0 ? 6 + (h & 1) : sk) + 8 * hair + 64 * ((h >> 7) % 8), top = W > 8 ? this.fire : W > 7 ? this.white : W > 5 ? this.navy : this.tops[(h >> 9) % 16];
+      PF.add(W, clip, this.gait[i], x, z, -y, yaw, .95 + (h % 101) / 1000, look, top, dead, Math.hypot(x - cx, y - cy, z - cz));
     };
-    const paint = (C, k, c) => { C[3 * k] = c[0]; C[3 * k + 1] = c[1]; C[3 * k + 2] = c[2]; };
     for (const i of s.street) {
       const a = s.fine[i] ? alpha : slide, x = s.px[i] + (s.x[i] - s.px[i]) * a, y = s.py[i] + (s.y[i] - s.py[i]) * a;
       if ((x - cx) ** 2 + (y - cy) ** 2 > far || !this.inStage(x, y)) continue;
-      const dx = s.x[i] - s.px[i], dy = s.y[i] - s.py[i], moving = dx * dx + dy * dy > .01;
+      const dx = s.x[i] - s.px[i], dy = s.y[i] - s.py[i], moving = dx * dx + dy * dy > .01, Z = s.state[i] === ZSim.ZOMBIE;
       if (s.fine[i] && s.state[i] !== ZSim.ZOMBIE) this.yaw[i] = s.head[i] + Math.PI / 2; else if (moving) this.yaw[i] = Math.atan2(dx, -dy);
-      const hi = s.up(i); if (hi < -.5) continue; const up = hi + .06 + (moving ? Math.abs(Math.sin(tau * 7 + i)) * .07 : 0);
-      if (s.state[i] === ZSim.ZOMBIE) { if (nz < this.max) { put(Z, nz, x, y, up, this.yaw[i] + Math.sin(tau * 3 + i) * .15); paint(ZC, nz++, this.purple[i & 1]); } }
-      else if (nh < this.max) { const down = s.mode[i] === ZSim.DOWN; put(H, nh, x, y, down ? hi + .2 : up, this.yaw[i], down); paint(HC, nh++, s.state[i] === ZSim.BITTEN ? this.pink : s.kind[i] === 4 ? this.army : s.kind[i] === 3 ? this.police : s.aware[i] === 3 ? this.fire : s.aware[i] ? this.white : this.shirts[i % 5]); }
+      const hi = s.up(i); if (hi < -.5) continue; const pace = Math.hypot(dx, dy) / (s.fine[i] ? 1 : s.coarseDt || 1), run = pace > (Z ? 1.9 : 2.3), step = Math.hypot(x - this.gx[i], y - this.gy[i]); this.gx[i] = x; this.gy[i] = y;      // the legs follow the ground covered, never faster than legs can go
+      this.gait[i] = (this.gait[i] + (moving ? Math.min(.05 * live, step / (run ? 2.5 : Z ? 1.05 : 1.45)) : .0035 * live * (1 + i % 5 * .1))) % 1; const down = s.mode[i] === ZSim.DOWN, seed = 1 + i % 50;
+      put(i, x, y, hi + w3.alt(x, y) + (down ? .34 : hi > .3 ? .05 : .23), this.yaw[i], down ? 6 : (Z ? 3 : 0) + (moving ? run ? 2 : 1 : 0), Z ? seed : s.state[i] === ZSim.BITTEN ? -seed : 0);
     }
-    for (const i of this.down) { if (nz >= this.max) break; if ((s.x[i] - cx) ** 2 + (s.y[i] - cy) ** 2 < far) { put(Z, nz, s.x[i], s.y[i], .15, i, true); paint(ZC, nz++, this.purple[i % 2]); } }      // zombies lying in the street
+    for (const l of [this.down, this.corpses]) for (const i of l) if ((s.x[i] - cx) ** 2 + (s.y[i] - cy) ** 2 < far) put(i, s.x[i], s.y[i], .34 + w3.alt(s.x[i], s.y[i]), i, 6, 1 + i % 50);      // zombies lying in the street, and the dead
     this.tracers.geometry.setDrawRange(0, 2 * Math.min(40, s.shots.length)); s.shots.slice(0, 40).forEach((q, k) => { this.tracers.geometry.attributes.position.setXYZ(2 * k, q.x, 1.4 + this.w.alt(q.x, q.y), -q.y); this.tracers.geometry.attributes.position.setXYZ(2 * k + 1, q.u, 1.1 + this.w.alt(q.u, q.v), -q.v); }); this.tracers.geometry.attributes.position.needsUpdate = true;
-    for (const i of this.corpses) { if (nz >= this.max) break; if ((s.x[i] - cx) ** 2 + (s.y[i] - cy) ** 2 < far) { put(Z, nz, s.x[i], s.y[i], .15, i, true); paint(ZC, nz++, this.dead); } }
-    this.hm.count = nh; this.zm.count = nz; this.drive(s.focus ? s.t + alpha : s.lastCoarse + slide * s.coarseDt);
-    for (const m of [this.hm, this.zm]) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
+    PF.end(); this.drive(s.focus ? s.t + alpha : s.lastCoarse + slide * s.coarseDt); this.fleet.end();
 
     const z = s.zero, on = s.state[z] < ZSim.DEAD && s.loc[z] !== ZSim.AWAY && this.inStage(s.x[z], s.y[z]);
     this.pin.visible = on && s.bites < 40;
@@ -393,33 +369,30 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
     this.r.render(this.scene, this.cam);
   }
   drive(now) {                         // cars on the roads here, those left standing, and the train
-    const s = this.sim, o = this.dummy, C = this.cars.instanceColor.array, paint = this.paint || (this.paint = [0xe8e6e3, 0x2f3138, 0x8d9299, 0xa8322d, 0x2d4f7d, 0xc9c2b4, 0x55606b].map(h => { const c = new THREE.Color(h).convertSRGBToLinear(); return [c.r, c.g, c.b]; })); let n = 0;
-    const put = (x, y, u, v, seed, dim, up = 0) => { if (n >= 4000 || up < -.5) return; const g = this.w.alt(x, y); o.position.set(x, .05 + up + g, -y); o.rotation.set(up ? 0 : Math.atan2(this.w.alt(x - u * 2, y - v * 2) - this.w.alt(x + u * 2, y + v * 2), 4), Math.atan2(u, -v), 0, 'YXZ'); o.scale.set(1, 1, 1); o.updateMatrix(); this.cars.setMatrixAt(n, o.matrix); const c = paint[seed % 7]; C[3 * n] = c[0] * dim; C[3 * n + 1] = c[1] * dim; C[3 * n + 2] = c[2] * dim; n++; };
+    const s = this.sim, o = this.dummy, F = this.fleet, c = this.cam.position, w = this.w, off = (x, y, z) => Math.hypot(x - c.x, y + c.z, z - c.y), paint = this.paint || (this.paint = [0xf1f0ec, 0x26282e, 0x9a9fa5, 0x5c6168, 0xd9dadb, 0x24406b, 0x8c2a2a, 0x15161a, 0xc4bba9, 0x4f6470].map(h => { const c = new THREE.Color(h).convertSRGBToLinear(); return [c.r, c.g, c.b]; }));
+    const put = (x, y, u, v, seed, dim, up = 0) => { if (up < -.5) return; const g = w.alt(x, y); o.position.set(x, (up ? .05 : .2) + up + g, -y); o.rotation.set(up ? 0 : Math.atan2(w.alt(x - u * 2, y - v * 2) - w.alt(x + u * 2, y + v * 2), 4), Math.atan2(u, -v), 0, 'YXZ'); o.scale.set(1, 1, 1); o.updateMatrix(); const t = seed * 7 % 20, k = t < 9 ? 'hatch' : t < 13 ? 'saloon' : t < 17 ? 'suv' : 'van', p = k === 'van' && seed % 3 ? paint[0] : paint[(seed * 13 >> 1) % 10]; F.add(k, o.matrix, off(x, y, g), p[0] * dim, p[1] * dim, p[2] * dim); };
     for (const { l, two } of this.links) { const q = s.lane[l.id]; for (let k = 0; k < q.length; k++) { const [x, y, u, v, , up] = s.along(l, s.carAt(l.id, k, now)), side = two ? 1.7 + 3 * (k % l.lanes) : (k % l.lanes - (l.lanes - 1) / 2) * 3; if (this.inStage(x, y)) put(x + v * side, y - u * side, u, v, s.seedOf(l.id, k), 1, up); } }
-    for (const [x, y, u, v, seed, up, across] of s.wrecks) if (this.inStage(x, y)) { const a = (seed % 9 - 4) * .12 + (across ? 1.45 : 0), c = Math.cos(a), d = Math.sin(a), side = across ? .3 : 1.2 + seed % 4 * .7; put(x + v * side, y - u * side, u * c - v * d, u * d + v * c, seed, .75, up); }
-    this.cars.count = n; this.cars.instanceMatrix.needsUpdate = true; this.cars.instanceColor.needsUpdate = true; n = 0;
-    for (const T of s.trucks) { const [x, y, u, v] = this.w.onWay(T, now); if (n < 60 && this.inStage(x, y)) { o.position.set(x + v * 1.6, .05 + this.w.alt(x, y), -(y - u * 1.6)); o.rotation.set(Math.atan2(this.w.alt(x - u * 3, y - v * 3) - this.w.alt(x + u * 3, y + v * 3), 6), Math.atan2(u, -v), 0, 'YXZ'); o.scale.set(1, 1, 1); o.updateMatrix(); this.engines.setMatrixAt(n++, o.matrix); } } this.engines.count = n; this.engines.instanceMatrix.needsUpdate = true; n = 0;
-    let nt = 0; const wash = (M, k, sick) => { M.instanceColor.array.set(sick ? [1, .35, .3] : [1, 1, 1], 3 * k); };
+    for (const [x, y, u, v, seed, up, across] of s.wrecks) if (this.inStage(x, y)) { const a = (seed % 9 - 4) * .12 + (across ? 1.45 : 0), c = Math.cos(a), d = Math.sin(a), side = across ? .3 : 1.2 + seed % 4 * .7; put(x + v * side, y - u * side, u * c - v * d, u * d + v * c, seed, .6, up); }
+    for (const T of s.trucks) { const [x, y, u, v] = w.onWay(T, now); if (this.inStage(x, y)) { o.position.set(x + v * 1.6, .2 + w.alt(x, y), -(y - u * 1.6)); o.rotation.set(Math.atan2(w.alt(x - u * 3, y - v * 3) - w.alt(x + u * 3, y + v * 3), 6), Math.atan2(u, -v), 0, 'YXZ'); o.scale.set(1, 1, 1); o.updateMatrix(); F.add('engine', o.matrix, off(x, y, w.alt(x, y)), .58, .008, .025); } }
+    const sick = v => v ? [1, .4, .34] : [1, 1, 1];
     this.sail(s, now);
-    for (const v of s.trams) {         // trams of five cars, trains of eight, or of two on the small line; red with zombies on board
-      if (this.w.lines[v[0]].kind > 1) continue; const l = this.w.lines[v[0]], big = l.kind, cars = !big ? 5 : l.name === 'Pine cone train' ? 2 : 8, gap = big ? 18 : 8.8, M = big ? this.train : this.trams, max = big ? 96 : 200, head = this.w.runs(v, now) + (big ? cars * gap / 2 : 22);
+    for (const v of s.trams) {         // trams of five cars, trains of eight, or of two on the small line; tinted red with zombies on board
+      if (this.w.lines[v[0]].kind > 1) continue; const l = this.w.lines[v[0]], big = l.kind, cars = !big ? 5 : l.name === 'Pine cone train' ? 2 : 8, gap = big ? 18 : 8.8, kind = big ? 'train' : l.name === 'Tram 1' ? 'tram' : 'tramRed', head = this.w.runs(v, now) + (big ? cars * gap / 2 : 22);
       const [x, y] = this.w.onLine(l, head); if (!this.inStage(x, y) && !this.inStage(...this.w.onLine(l, head - cars * gap))) continue;
       for (let k = 0; k < cars; k++) {
-        const d = head - (k + .5) * gap; if (d < 0 || d > l.len || this.w.below(l, d) || (big ? n : nt) >= max) continue;
+        const d = head - (k + .5) * gap; if (d < 0 || d > l.len || this.w.below(l, d)) continue;
         const a = this.w.onLine(l, d - gap * .4), b = this.w.onLine(l, d + gap * .4), X = (a[0] + b[0]) / 2, Y = (a[1] + b[1]) / 2; if (!this.inStage(X, Y)) continue;
-        const ga = this.w.alt(a[0], a[1]) + a[4], gb = this.w.alt(b[0], b[1]) + b[4]; o.position.set(X, .1 + (ga + gb) / 2, -Y); o.rotation.set(Math.atan2(ga - gb, gap * .8), Math.atan2(b[0] - a[0], -(b[1] - a[1])), 0, 'YXZ'); o.scale.set(1, 1, 1); o.updateMatrix(); const q = big ? n++ : nt++; M.setMatrixAt(q, o.matrix); wash(M, q, v[6]);
+        const ga = this.w.alt(a[0], a[1]) + a[4], gb = this.w.alt(b[0], b[1]) + b[4]; const end = k === 0 ? 1 : k === cars - 1 ? -1 : 0, f = end < 0 ? -1 : 1; o.position.set(X, .1 + (ga + gb) / 2, -Y); o.rotation.set(f * Math.atan2(ga - gb, gap * .8), Math.atan2(f * (b[0] - a[0]), -f * (b[1] - a[1])), 0, 'YXZ'); o.scale.set(1, 1, 1); o.updateMatrix(); F.add(kind + (end ? 'End' : ''), o.matrix, off(X, Y, ga), ...sick(v[6]));
       }
     }
-    this.trams.count = nt; this.trams.instanceMatrix.needsUpdate = this.trams.instanceColor.needsUpdate = this.train.instanceColor.needsUpdate = true;
-    this.train.count = n; this.train.instanceMatrix.needsUpdate = true;
   }
   sail(s, now) {                       // boats at sea, yachts still in port, the rescue
-    const w = this.w, o = this.dummy, n = [0, 0, 0, 0, 0], put = (kind, x, y, u, v, sick) => { const M = this.boats[kind]; if (n[kind] >= M.instanceMatrix.count) return; o.position.set(x, .1 + Math.max(0, w.alt(x, y)) + Math.sin(now / 2 + x) * .12, -y); o.rotation.set(0, Math.atan2(u, -v), 0, 'YXZ'); o.scale.set(1, 1, 1); o.updateMatrix(); M.setMatrixAt(n[kind], o.matrix); M.instanceColor.array.set(sick ? [1, .35, .3] : [1, 1, 1], 3 * n[kind]++); };
+    const w = this.w, o = this.dummy, F = this.fleet, c = this.cam.position, put = (kind, x, y, u, v, sick) => { const g = Math.max(0, w.alt(x, y)), t = now / 2 + x; o.position.set(x, .1 + g + Math.sin(t) * .12, -y); o.rotation.set(0, Math.atan2(u, -v), kind === 2 ? 0 : Math.sin(t * .8) * .025, 'YXZ'); o.scale.set(1, 1, 1); o.updateMatrix(); F.add([0, 0, 'ferry', 'yacht', 'lifeboat'][kind], o.matrix, Math.hypot(x - c.x, y + c.z, g - c.y), ...(sick ? [1, .4, .34] : [1, 1, 1])); };
     for (const v of s.trams) { const l = w.lines[v[0]]; if (l.kind < 2) continue; const at = w.runs(v, now), a = w.onLine(l, Math.max(0, at - 5)), b = w.onLine(l, Math.min(l.len, at + 5)), x = (a[0] + b[0]) / 2, y = (a[1] + b[1]) / 2; if (this.inStage(x, y)) put(l.kind, x, y, b[0] - a[0], b[1] - a[1], v[6]); }
     for (const q of s.stations) if (q.port === 1) { const m = this.moored(q.name); for (let k = 0; k < Math.min(m.length, Math.ceil(q.boats * 100 / s.o.density / 2)); k++) if (this.inStage(m[k][0], m[k][1])) put(3, m[k][0], m[k][1], m[k][2], m[k][3], false); }
-    for (let k = 2; k < 5; k++) { this.boats[k].count = n[k]; this.boats[k].instanceMatrix.needsUpdate = this.boats[k].instanceColor.needsUpdate = true; }
-    const M = s.sums.measures, on = !!(M && M.saving); if (this.rescued !== on || this.rescueAt !== w.stage) {
-      this.rescued = on; this.rescueAt = w.stage; this.rescue.clear(); if (on) for (const b of w.beaches) { const a = Math.atan2(b.u, -b.v); const D = Math.hypot(w.nx[b.node] - b.x, w.ny[b.node] - b.y) + 4; for (const [g, x, y, r] of [...Array.from({ length: Math.ceil((88 + D) / 8) }, (_, k) => [this.jetty, b.x + b.u * (k * 8 - D), b.y + b.v * (k * 8 - D), a]), [this.big, b.ship[0], b.ship[1], a + Math.PI / 2]]) { if (!this.inStage(x, y)) continue; const m = new THREE.Mesh(g, this.trams.material); m.position.set(x, .1 + Math.max(0, w.alt(x, y)), -y); m.rotation.y = r; this.rescue.add(m); } }
+    const M = s.sums.measures, on = !!(M && M.saving); if (on) for (const b of w.beaches) if (this.inStage(b.ship[0], b.ship[1])) { o.position.set(b.ship[0], .1 + Math.max(0, w.alt(...b.ship)), -b.ship[1]); o.rotation.set(0, Math.atan2(b.u, -b.v) + Math.PI / 2, 0, 'YXZ'); o.updateMatrix(); F.add('ship', o.matrix, 0); }
+    if (this.rescued !== on || this.rescueAt !== w.stage) {
+      this.rescued = on; this.rescueAt = w.stage; this.rescue.clear(); if (on) for (const b of w.beaches) { const a = Math.atan2(b.u, -b.v); const D = Math.hypot(w.nx[b.node] - b.x, w.ny[b.node] - b.y) + 4; for (const [g, x, y, r] of [...Array.from({ length: Math.ceil((88 + D) / 8) }, (_, k) => [this.jetty, b.x + b.u * (k * 8 - D), b.y + b.v * (k * 8 - D), a])]) { if (!this.inStage(x, y)) continue; const m = new THREE.Mesh(g, this.plain); m.position.set(x, .1 + Math.max(0, w.alt(x, y)), -y); m.rotation.y = r; this.rescue.add(m); } }
     }
   }
   moored(name) {                       // berths: free water near the quay, the closest first

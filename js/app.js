@@ -404,7 +404,7 @@ document.addEventListener('keydown', e => { if (e.code === 'Space' && !e.target.
 new ResizeObserver(() => { chart.w = 0; }).observe(svg);
 
 /* ---- boot ---- */
-const light = innerWidth <= 800 || (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4 ? 25 : 100;      // phones and small computers simulate one person in four
+const light = 10;      // one person in ten, unless the viewer asks for more
 let held = false;
 /* ---- one region at a time in detail ---- */
 async function fetchMap(id) { const raw = await (await fetch(Z.PLACES[id].file)).arrayBuffer(); world = new Z.World(JSON.parse(new TextDecoder().decode(raw))); return raw; }

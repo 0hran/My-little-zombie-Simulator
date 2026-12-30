@@ -6,7 +6,9 @@ A 2D map shows the city; a 3D street view shows one square kilometre of it. Clic
 
 "Find a place" searches landmarks, areas, streets, addresses, shops, stations, hospitals and people by name.
 
-Colours: civilians white, bitten pink, zombies purple, police blue, soldiers green, firefighters red.
+In 3D, people look like people: ordinary clothes for civilians, the real French uniforms for police, soldiers and firefighters, and the undead are the same people covered in blood. A bite shows as blood on one arm. On the 2D map, dots keep colours: civilians white, bitten pink, zombies purple, police blue, soldiers green, firefighters red.
+
+One person in ten is simulated by default; "Set up" goes up to everyone.
 
 ## Run it
 
@@ -36,7 +38,7 @@ Buses are not drawn. The airport and the port are not ways out.
 
 Nobody disappears when they leave the screen; only the level of detail changes. The coarse catch rate is fitted to the detailed level, not to any preferred outcome. `node tests/compare.js` compares the two. They match in the median, not run by run, so the same seed can go differently depending on where you look.
 
-Everyone in the city is an individual, about 420,000 people in all. "Set up" can simulate 1 in 2, 4 or 10 instead; roads, trains and shops shrink along. Phones and computers with four cores or less start with 1 in 4.
+Everyone in the city is an individual, about 420,000 people in all. By default 1 in 10 is simulated; "Set up" offers 1 in 4, 1 in 2 or everyone. Roads, trains and shops shrink along.
 
 Speed, measured in Node: at 1 in 4, a simulated minute in the first hours takes 100 to 150 ms, and up to twice that with a 3D view. At 1 in 10, a day with many zombies and many survivors takes about 10 seconds. Once no zombie is left, or nobody but zombies, a day takes under a second; if the first zombie dies before anyone notices, ordinary city life goes on and a day takes a few seconds. A whole year with many survivors is still a long wait.
 
@@ -116,6 +118,8 @@ All rates are in `js/sim.js` and `js/traffic.js`.
 | `js/regions.js` | the regions out of view as numbers, and going from one to another |
 | `js/traffic.js` | cars, trains and the flight from the city |
 | `js/view3d.js`, `js/map2d.js`, `js/app.js` | 3D view, 2D map, interface |
+| `js/figures.js`, `js/models.js` | the people in 3D: poses, clothes, blood, four levels of detail; the bodies are made by `tools/build_people.py` |
+| `js/vehicles.js` | cars, the firefighters' van, trams, trains and boats in 3D, drawn when the page starts |
 | `js/worker.js`, `js/host.js`, `js/link.js` | the engine on a core of its own, and what passes between it and the page. Without workers (or with `#one-core` in the address) it runs inside the page |
 | `tools/fetch_map.py`, `tools/fetch_shops.py`, `tools/build_map.py` | download the map and build a file in `data/`; for the other regions add `cannes`, `grasse` or `menton` as last argument (`tools/regions.py`) |
 | `js/transit.js` | trams and trains |
@@ -135,4 +139,4 @@ All rates are in `js/sim.js` and `js/traffic.js`.
 
 To add a region, add it to `tools/regions.py` and `js/places.js`.
 
-Map data © OpenStreetMap contributors, ODbL. Relief: EU-DEM, © European Union, Copernicus Land Monitoring Service, through the Terrain Tiles on AWS. Three.js is MIT licensed.
+Map data © OpenStreetMap contributors, ODbL. Relief: EU-DEM, © European Union, Copernicus Land Monitoring Service, through the Terrain Tiles on AWS. Three.js is MIT licensed. Human bodies: MakeHuman, CC0.

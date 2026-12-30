@@ -37,7 +37,7 @@
   </section>
   <section id="map" aria-label="2D map">
     <canvas id="cv"></canvas>
-    <div class="over"><button id="findb" aria-expanded="false" aria-controls="find">Find a place</button><button id="addb" aria-expanded="false" aria-controls="addp">Add people</button><button id="fit">Whole city</button><button id="regb" aria-expanded="false" aria-controls="regs">Regions</button><button id="wideb" aria-expanded="false" aria-controls="wide" hidden>Add a commune</button><button id="zoomin">Area in 3D</button><button id="liveb" aria-pressed="false">Living people map</button><button id="soundb" aria-pressed="false">Sound map</button><span class="tag" id="keyc"><i style="background:#f7f3f0"></i>Civilians<i style="background:#ff6cb4"></i>Bitten<i style="background:#b46aff"></i>Zombies<i style="background:#2f8cff"></i>Police<i style="background:#3fd65a"></i>Army<i style="background:#ff3b30"></i>Firefighters</span><span class="tag" id="few" hidden></span></div>
+    <div class="over"><button id="findb" aria-expanded="false" aria-controls="find">Find a place</button><button id="addb" aria-expanded="false" aria-controls="addp">Add people</button><button id="fit">Whole city</button><button id="regb" aria-expanded="false" aria-controls="regs">Regions</button><button id="wideb" aria-expanded="false" aria-controls="wide" hidden>Add a commune</button><button id="zoomin">Area in 3D</button><button id="liveb" aria-pressed="false">Living people map</button><button id="soundb" aria-pressed="false">Sound map</button><span class="tag" id="keyc">On the map: <i style="background:#f7f3f0"></i>Civilians<i style="background:#ff6cb4"></i>Bitten<i style="background:#b46aff"></i>Zombies<i style="background:#2f8cff"></i>Police<i style="background:#3fd65a"></i>Army<i style="background:#ff3b30"></i>Firefighters</span><span class="tag" id="few" hidden></span></div>
     <div id="find" class="sheet" hidden>
       <button class="x" aria-label="Close">✕</button>
       <h2>Find a place or a person</h2>
@@ -67,7 +67,7 @@
     <p class="ear" id="livek" hidden><span id="lkfar">Alive: few <i class="ra"></i> many</span><span id="lknear"><i></i> Someone alive <i class="em"></i> Empty building</span> <b id="lkn"></b></p>
     <p class="ear" id="ear" hidden>Quiet <i></i> Loud. Zombies go to the loudest sound</p>
     <p class="hint" id="maph">Click the map to show that place in 3D</p>
-    <p class="cred">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, <a href="https://overturemaps.org">Overture Maps</a>, <a href="https://land.copernicus.eu/">EU Copernicus</a></p>
+    <p class="cred">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, <a href="https://overturemaps.org">Overture Maps</a>, <a href="https://land.copernicus.eu/">EU Copernicus</a>, <a href="http://www.makehumancommunity.org/">MakeHuman</a></p>
   </section>
   <aside id="feed" aria-label="News feed">
     <h2>News feed</h2><p>What people in the city can read. The accounts are invented.</p>
@@ -181,7 +181,7 @@
     <div id="mixf" class="mix"></div>
     <label>Bitten people who reveal it and hide alone (the others hide it among people) <output id="o-iso"></output><input id="iso" type="range" min="0" max="100" step="1"></label>
     <label class="row"><input id="alert" type="checkbox"> The authorities close the city: nobody gets in any more</label>
-    <label>People simulated <i class="nx">next run</i> <select id="density"><option value="100">everyone, up to 420,000</option><option value="50">1 in 2</option><option value="25">1 in 4, for phones and slower computers</option><option value="10">1 in 10</option></select></label>
+    <label>People simulated <i class="nx">next run</i> <select id="density"><option value="10">1 in 10</option><option value="25">1 in 4</option><option value="50">1 in 2</option><option value="100">everyone, up to 420,000: needs a fast computer</option></select></label>
     <label>Length <select id="days"><option value="1">1 day</option><option value="7">1 week</option><option value="30">1 month</option><option value="90">3 months</option><option value="365">1 year</option></select></label>
     <label>Random seed <i class="nx">next run</i> <input id="seed" type="number" min="1" max="99999"></label>
     <div class="acts"><button type="button" id="defaults">Defaults</button><button type="button" id="cancel">Cancel</button><button type="button" id="again">Start a new run</button><button class="main">Apply</button></div>
@@ -230,6 +230,9 @@
 <script src="js/boats.js"></script>
 <script src="js/care.js"></script>
 <script src="js/regions.js"></script>
+<script src="js/models.js"></script>
+<script src="js/figures.js"></script>
+<script src="js/vehicles.js"></script>
 <script src="js/view3d.js"></script>
 <script src="js/map2d.js"></script>
 <script src="js/host.js"></script>
