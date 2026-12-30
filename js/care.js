@@ -31,7 +31,7 @@ Object.assign(W.World.prototype, {
 
 Object.assign(Z.Sim.prototype, {
   setupCare() {
-    this.noFire = false; this.trucks = []; this.calls = []; this.rang = new Set(); this.rig = new Map(); this.fetched = 0; this.lostH = new Set(); this.named = new Map(); this.settlers = []; this.added = 0; this.crewsLost = 0;      // rig: person -> the fire engine they are in
+    this.noFire = false; this.trucks = []; this.calls = []; this.rang = new Set(); this.rig = new Map(); this.fetched = 0; this.lostH = new Set(); this.named = new Map(); this.settlers = []; this.added = 0; this.crewsLost = 0; this.brigade = new Set();      // brigade: everyone who ever served, they keep the uniform. rig: person -> the fire engine they are in
   },
   /* ---------------- the crews ---------------- */
   sharing() {                         // three engines a station, fewer when only a part of the population is simulated: spread evenly, first over the stations of the city itself. None on an island without a hospital
@@ -43,7 +43,7 @@ Object.assign(Z.Sim.prototype, {
     const need = new Map(); for (const T of this.trucks) if (T.state === 'none' && this.townOn[w.town[w.firehouses[T.h].node]]) { const l = need.get(T.h); l ? l.push(T) : need.set(T.h, [T]); }
     for (const [h, L] of need) {
       const q = w.firehouses[h], B = w.d.buildings, near = []; for (let i = 0; i < this.residents; i++) if (this.kind[i] === 0 && this.state[i] === HUMAN && this.loc[i] === INSIDE && this.choice[i] < 3 && !this.errand[i] && this.age[i] >= 20 && this.age[i] < 56 && !this.diaries.has(i) && !this.rig.has(i)) { const b = B[this.home[i]], d = (b.x - q.x) ** 2 + (b.y - q.y) ** 2; if (d < 4e6) near.push([d, i]); }
-      near.sort((a, b) => a[0] - b[0]); for (const T of L) { if (near.length < CREW) break; T.crew = near.splice(0, CREW).map(p => p[1]); Object.assign(T, { state: 'idle', x: q.x, y: q.y, path: null, patient: -1, sick: [], tries: 0 }); T.n++; for (const i of T.crew) this.seat(i, T); }
+      near.sort((a, b) => a[0] - b[0]); for (const T of L) { if (near.length < CREW) break; T.crew = near.splice(0, CREW).map(p => p[1]); Object.assign(T, { state: 'idle', x: q.x, y: q.y, path: null, patient: -1, sick: [], tries: 0 }); T.n++; T.lost = false; for (const i of T.crew) { this.seat(i, T); this.brigade.add(i); } }
     }
   },
   seat(i, T) { this.leave(i); this.loc[i] = VEHICLE; this.veh[i] = null; this.on[i] = null; this.leg[i] = null; this.plan[i] = null; this.errand[i] = 0; this.mode[i] = TRAVEL; this.dest[i] = -1; this.x[i] = this.px[i] = T.x; this.y[i] = this.py[i] = T.y; this.rig.set(i, T); },
@@ -61,7 +61,7 @@ Object.assign(Z.Sim.prototype, {
   goBack1(T) { T.patient = -1; T.sick = []; if (!this.drive1(T, 'back', this.w.firehouses[T.h].node)) this.stand(T, 'stuck', this.t + 1800); },
   hospitalFor(x, y) { let best = -1, bd = Infinity; this.w.hospitals.forEach((q, k) => { if (!this.townOn[this.w.town[q.node]]) return; if (this.zIn[q.b] > 3) { if (!this.lostH.has(k)) { this.lostH.add(k); this.log('alert', `Zombies in the hospital ${q.name}: firefighters no longer take anyone there`, q.x, q.y); } return; } const d = (q.x - x) ** 2 + (q.y - y) ** 2; if (d < bd) { bd = d; best = k; } }); return best; },
   spill(T, why) {                     // everybody out into the street; the engine stays where it is
-    this.stand(T, 'none', 0); this.crewsLost++; const w = this.w, n = w.nodeAt(T.x, T.y), l = [...T.crew, ...T.sick].filter(i => this.rig.get(i) === T && this.loc[i] === VEHICLE); T.crew = []; T.sick = []; T.patient = -1;
+    this.stand(T, 'none', 0); T.lost = true; this.crewsLost++; const w = this.w, n = w.nodeAt(T.x, T.y), l = [...T.crew, ...T.sick].filter(i => this.rig.get(i) === T && this.loc[i] === VEHICLE); T.crew = []; T.sick = []; T.patient = -1;
     for (const i of l) { this.rig.delete(i); this.goOut(i, n, w.nx[n], w.ny[n]); this.plan[i] = null; this.mode[i] = LINGER; this.wait[i] = this.t + 2; if (why) this.note(i, why); } this.emit(T.x, T.y, 130, 120); return l;
   },
   crash1(i) {                         // called when someone turns inside an engine: returns the others
@@ -69,8 +69,10 @@ Object.assign(Z.Sim.prototype, {
   },
   offRig(i) { const T = this.rig.get(i); this.rig.delete(i); T.crew = T.crew.filter(k => k !== i); T.sick = T.sick.filter(k => k !== i); if (this.loc[i] === VEHICLE) { const n = this.w.nodeAt(T.x, T.y); this.goOut(i, n, T.x, T.y); } },      // dies on board: the body stays by the road
   rideOf(i, does) { const T = this.rig.get(i), sick = T.sick.includes(i), q = this.w.firehouses[T.h].name; return sick ? 'In a fire engine, on the way to hospital' : does ? { idle: `Firefighter, waits for a call`, out: 'Firefighter, on the way to a patient', load: 'Firefighter, with a patient', ride: 'Firefighter, takes a patient to hospital' }[T.state] || 'Firefighter, on the way back' : T.state === 'idle' ? `At the fire station ${q}` : 'In a fire engine'; },
+  outside() { return this.trucks.filter(T => T.lost || (T.state !== 'none' && T.state !== 'idle')); },      // engines in the streets, also those left without a crew
+  riding(l) { const out = this.outside(), r = []; for (const i of l) if (this.loc[i] === VEHICLE && this.rig.has(i)) { const k = out.indexOf(this.rig.get(i)); if (k >= 0) r.push([i, k]); } return r; },      // of these people, who is in which of them
   engines() {                         // for the page: those that are out, with the next two minutes of their way
-    return this.trucks.filter(T => T.state !== 'none' && T.state !== 'idle').map(T => {
+    return this.outside().map(T => {
       const sick = T.state === 'ride' ? 1 : 0; if (!T.path) return [T.x, T.y, sick, 0]; const S = T.S, s = (this.t - T.t0) * PACE; let a = 0; while (a < S.length - 2 && S[a + 1] < s - 700) a++; let b = a + 1; while (b < S.length - 1 && S[b] < s + 1400) b++;
       return [T.x, T.y, sick, T.t0 + S[a] / PACE, ...T.path.slice(a, b + 1)];
     });
@@ -118,7 +120,7 @@ Object.assign(Z.Sim.prototype, {
   },
   loadUp(T) {                         // whoever of the crew is still fit and near gets back in; so does the patient
     const p = T.patient, t = this.t, by = i => this.loc[i] === STREET && this.mode[i] !== DOWN && Math.hypot(this.x[i] - T.x, this.y[i] - T.y) < 150, fit = T.crew.filter(i => this.state[i] === HUMAN && by(i)), hurt = T.crew.filter(i => this.state[i] === BITTEN && by(i));
-    for (const i of T.crew) this.rig.delete(i); T.crew = fit; if (!fit.length) { this.once('left', 'mark2', 'A fire engine is left behind, its crew is gone', T.x, T.y); this.crewsLost++; T.crew = []; T.sick = []; T.patient = -1; T.state = 'none'; T.n++; return; }
+    for (const i of T.crew) this.rig.delete(i); T.crew = fit; if (!fit.length) { this.once('left', 'mark2', 'A fire engine is left behind, its crew is gone', T.x, T.y); this.crewsLost++; T.crew = []; T.sick = []; T.patient = -1; T.state = 'none'; T.lost = true; T.n++; return; }
     for (const i of fit) this.seat(i, T); const sick = this.state[p] === BITTEN && (this.loc[p] === INSIDE || this.loc[p] === STREET) && Math.hypot(this.x[p] - T.x, this.y[p] - T.y) < 150 ? [p, ...hurt] : hurt;
     if (!sick.length) return this.goBack1(T); const h = this.hospitalFor(T.x, T.y); if (h < 0 || !this.drive1(T, 'ride', this.w.hospitals[h].node)) return this.goBack1(T);
     T.hosp = h; T.sick = sick; for (const i of sick) { this.seat(i, T); this.note(i, `Firefighters take them to the hospital ${this.w.hospitals[h].name}`); }

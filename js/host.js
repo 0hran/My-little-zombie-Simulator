@@ -103,14 +103,14 @@ class Host {
     for (let q = 0, a = 0, b = 0; q < n; q++) {
       const i = S[q], x = s.x[i], y = s.y[i]; I[q] = i;
       P[a++] = x; P[a++] = y; P[a++] = s.px[i]; P[a++] = s.py[i]; P[a++] = x > g.x0 && x < g.x1 && y > g.y0 && y < g.y1 ? s.up(i) : 0; P[a++] = s.head[i];
-      U[b++] = s.state[i]; U[b++] = s.mode[i]; U[b++] = s.rig.has(i) ? 3 : s.aware[i]; U[b++] = s.fine[i];
+      U[b++] = s.state[i]; U[b++] = s.mode[i]; U[b++] = s.brigade.has(i) || s.rig.has(i) ? 3 : s.aware[i]; U[b++] = s.fine[i];
     }
     m.street = { n, I, P, U };
     const w = new Set([...this.ids, ...s.diaries.keys()]); if (s.zero >= 0) w.add(s.zero); w.delete(-1); this.watch = w;
     m.watch = [...w].map(i => [i, s.x[i], s.y[i], s.px[i], s.py[i], s.loc[i] === Z.STREET ? s.up(i) : 0, s.head[i], s.state[i], s.loc[i], s.bld[i], s.fine[i]]);
     m.shots = s.shots.filter(q => s.t - q.t < 3).map(q => ({ ...q }));
     m.trams = s.trams.map(v => [v.l, v.s0, v.s1, v.t0, v.t1, v.riders.length, v.sick ? 1 : 0]);
-    m.trucks = s.engines();
+    m.trucks = s.engines(); m.riding = s.riding(w);
     m.begun = this.begun(); m.foreign = s.foreign; m.zero = s.zero; m.night = s.night;
     const last = s.noises[s.noises.length - 1]; if (last !== this.noise) { this.noise = last; m.noises = s.noises.slice(); }
     if (s.t >= this.carsAt + 4 || s.lastCoarse !== this.coarse || s.t < this.carsAt) {

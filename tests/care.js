@@ -13,7 +13,7 @@ if (on('fetch')) for (const id of ['nice', 'cannes', 'menton', 'grasse']) {
 }
 if (on('turn')) {
   const s = make('nice', { lethal: 0, kill: 0 }); run(s, 8400); const i = ill(s, inside(s, 40), 6 * 3600); while (!(s.rig.has(i) && s.loc[i] === Z.VEHICLE)) { s.step(); assert(s.t < 14000); } const T = s.rig.get(i), crew = T.crew.slice(); s.turnAt[i] = s.t + 60; run(s, s.t + 180);
-  assert(s.state[i] === 2 && T.state === 'none' && crew.every(k => s.loc[k] !== Z.VEHICLE), 'turns on board: everyone out'); books(s);
+  assert(s.state[i] === 2 && T.state === 'none' && crew.every(k => s.loc[k] !== Z.VEHICLE), 'turns on board: everyone out'); books(s); assert(s.engines().some(e => e[0] === T.x && e[1] === T.y), 'the engine stays in the street'); assert(crew.every(k => s.brigade.has(k)), 'they keep the uniform');
   const h = make('nice', { lethal: 0, kill: 0 }); run(h, 8400); const j = ill(h, inside(h, 40), 6 * 3600); while (!h.fetched) h.step(); const b = h.bld[j]; h.turnAt[j] = h.t + 60; run(h, h.t + 3 * 3600); books(h); assert(h.bites > 3, 'the hospital becomes a cluster: ' + h.bites);
   const hide = make('nice'); run(hide, 8400); ill(hide, inside(hide, 40), 6 * 3600, Z.CHOICES.findIndex(x => /hide the bite/i.test(x))); run(hide, 12000); assert.equal(hide.rang.size, 0, 'whoever hides the bite does not call');
   const no = make('nice'); run(no, 8400); no.order('fire-stop'); ill(no, inside(no, 40), 6 * 3600); run(no, 12000); assert.equal(no.fetched, 0); no.order('fire-run'); run(no, 16000); assert.equal(no.fetched, 1, 'goes out again'); console.log('turn ok, bitten around the hospital', h.bites);

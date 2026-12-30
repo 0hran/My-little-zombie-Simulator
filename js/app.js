@@ -282,11 +282,12 @@ function loop(now) {
   if (!link.pending && (playing || jump)) ask(now); else if (!link.pending) asked = now;
   const g = d3 && d3.ctl.target;
   if (g && !d3.focusAt && now - staged > 1500 && !held) { const s = world.stage; if (Math.max(Math.abs(g.x - s.x), Math.abs(-g.z - s.y)) > 340) stage(g.x, -g.z); }      // the viewer moved on: the area follows
-  if (now - chased > 250) { chased = now; chase(); }
   if (sim.fresh || !dirty) { sim.fresh = false; dirty = 1; stats(); doing(); cast(); shares(); feed(); extent(); regions(); if ($('cmdd').open && !$('cmd').matches(':active')) commands(); if ((selected >= 0 || who >= 0) && !$('bld').matches(':active')) panel(); }
   if (sim.history.length !== chart.at || svg.clientWidth !== chart.w) { chart.at = sim.history.length; chart.w = svg.clientWidth; chart(); }
   const acc = sim.acc + (playing && !jump ? Math.max(0, now - sim.got) / 1000 * speed : 0);      // between two answers the picture goes on by itself
   const alpha = Math.min(1, acc), slide = Math.max(0, Math.min(1, (sim.t - sim.lastCoarse + acc) / sim.coarseDt));
+  for (const [i, k] of sim.riding) if (sim.trucks[k] && sim.loc[i] === Z.VEHICLE) { const q = world.onWay(sim.trucks[k], sim.focus ? sim.t + alpha : sim.lastCoarse + slide * sim.coarseDt); sim.x[i] = sim.px[i] = q[0]; sim.y[i] = sim.py[i] = q[1]; }      // whoever rides in a fire engine is where the engine is drawn
+  if (now - chased > 250) { chased = now; chase(); }
   if (view !== 'map' && d3) try { d3.render(alpha, now, slide); if (d3.failed) { d3.failed = 0; $('load').hidden = true; } } catch (e) { if (!d3.failed) { d3.failed = 1; console.error(e); $('load').textContent = 'The 3D view has a problem here. The map still works.'; $('load').hidden = false; } }      // a fault in 3D never stops the map
   if (view !== 'd3' && (sim.street.length < 15000 || view === 'map' || tick++ % 2 === 0)) map.render(sim, sim.ill, selected, d3, alpha, slide);
 }
