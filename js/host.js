@@ -82,6 +82,7 @@ class Host {
     m.street = { n, I, P, U };
     const w = new Set([...this.ids, ...s.diaries.keys()]); if (s.zero >= 0) w.add(s.zero); w.delete(-1); this.watch = w;
     m.watch = [...w].map(i => [i, s.x[i], s.y[i], s.px[i], s.py[i], s.loc[i] === Z.STREET ? s.up(i) : 0, s.head[i], s.state[i], s.loc[i], s.bld[i], s.fine[i]]);
+    m.trams = s.trams.map(v => [v.l, v.s0, v.s1, v.t0, v.t1, v.riders.length, v.sick ? 1 : 0]);
     m.zero = s.zero; m.night = s.night;
     const last = s.noises[s.noises.length - 1]; if (last !== this.noise) { this.noise = last; m.noises = s.noises.slice(); }
     if (s.t >= this.carsAt + 4 || s.lastCoarse !== this.coarse || s.t < this.carsAt) {
@@ -127,7 +128,7 @@ class Host {
     if (sim.kind[i] === 3) return sim.loc[i] === Z.AWAY ? 'Not called yet' : sim.defend && sim.post[i] ? (sim.posted(i) ? 'Holding a barricade' : 'On the way to a barricade') : 'Hunting zombies';
     if (sim.mode[i] === Z.MAN && sim.loc[i] === Z.STREET) return 'Militia: holding a barricade';
     if (sim.choice[i] === Z.GUARD) return sim.loc[i] === Z.STREET ? 'Militia: on the way' : 'Militia: resting';
-    if (sim.mode[i] === Z.PLATFORM && sim.loc[i] === Z.STREET) return 'Waiting for a train';
+    if (sim.mode[i] === Z.PLATFORM && sim.loc[i] === Z.STREET) return sim.leg[i] && !sim.w.lines[sim.leg[i].l].kind ? 'Waiting for a tram' : 'Waiting for a train';
     if (sim.mode[i] === Z.LOOK && sim.loc[i] === Z.STREET) return 'Watching something strange';
     if (sim.mode[i] === Z.FLEE && sim.loc[i] === Z.STREET) return sim.sneak[i] ? 'Sneaking away' : 'Running away';
     if (sim.errand[i]) return sim.errand[i] === 1 ? 'Out looking for food' : 'Carrying food back';

@@ -21,7 +21,7 @@ class World {
     this.tables = new Map(); this.locals = new Map(); this.carTables = new Map(); this.full = new Set();
     this.hills = this.R ? this.hilltops() : [];
     if (this.R) for (const t of [...d.rail, ...d.tram]) if (t.z) { const n = t.z.length, g = t.z.map((_, i) => this.alt(t.p[2 * i], t.p[2 * i + 1])); this.level(g, t.z, t.z.map((_, i) => i && i < n - 1 ? [i, i - 1, i + 1] : [i])); }
-    this.setStage(0, 40);
+    this.setStage(0, 40); if (this.setLines) this.setLines();
   }
   decode(raw) {
     const abs = (r, ox = 0, oy = 0) => { const a = new Array(r.length); let x = ox, y = oy; for (let i = 0; i < r.length; i += 2) { a[i] = (x += r[i]) / 10; a[i + 1] = (y += r[i + 1]) / 10; } return a; };
@@ -41,7 +41,7 @@ class World {
     const track = q => { const over = new Set(q[2]); return q[0].map((r, i) => ({ p: abs(r), z: q[1][i] ? q[1][i].map(v => v / 10) : null, over: over.has(i), under: false })).concat(q[3].map(r => ({ p: abs(r), z: null, over: false, under: true }))); };
     return { origin: raw.origin, buildings, layers, area, zone: [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)], window: raw.view, rail: track(raw.rail), tram: track(raw.tram),
       trees: tx.map((x, i) => [x / 10, ty[i] / 10, palm.has(i) ? 1 : 0]), artworks: raw.artworks.map(a => [a[0] / 10, a[1] / 10, a[2]]), gates: raw.gates, spots: raw.spots, schools: raw.schools,
-      stations: raw.stations.map(s => ({ name: s[0], x: s[1] / 10, y: s[2] / 10 })), stops: raw.stops };
+      stations: raw.stations.map(s => ({ name: s[0], x: s[1] / 10, y: s[2] / 10 })), stops: raw.stops, lines: raw.lines };
   }
 
   /* ---------------- relief ---------------- */

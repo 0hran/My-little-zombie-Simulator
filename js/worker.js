@@ -1,6 +1,6 @@
 /* The simulation, on a core of its own. */
 'use strict';
-importScripts('world.js', 'sim.js', 'traffic.js', 'army.js', 'host.js');
+importScripts('world.js', 'sim.js', 'traffic.js', 'transit.js', 'army.js', 'host.js');
 const host = new ZHost((m, move) => postMessage(m, move));
 onmessage = e => host.on(e.data);
 postMessage({ k: 'up' });

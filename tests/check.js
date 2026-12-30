@@ -126,7 +126,7 @@ if (due()) { // the start: anywhere, anyone, and again later
   assert(s.infect(i) && s.zero === i && !s.infect(i)); while (s.t < 9600) s.step(); assert(s.state[i] >= Z.ZOMBIE); s.finish(); assert(s.state[k] !== 0 || (s.infect(k) && s.zero === i && s.state[k] === 1)); console.log('start ok');
 }
 if (due()) { // first day: home; second day: the brave go out, the others do not; the police protect when outnumbered
-  const s = new Sim(world, { seed: 7 }), count = () => { const n = [0, 0, 0]; for (let i = 0; i < s.people; i++) if (s.state[i] === 0 && [5, 9, 10].includes(s.choice[i])) n[s.brave[i] <= 35 ? 0 : s.brave[i] < 60 ? 1 : 2]++; return n; };
+  const s = new Sim(world, { seed: 7, lethal: 0 }), count = () => { const n = [0, 0, 0]; for (let i = 0; i < s.people; i++) if (s.state[i] === 0 && [5, 9, 10].includes(s.choice[i])) n[s.brave[i] <= 35 ? 0 : s.brave[i] < 60 ? 1 : 2]++; return n; };
   const cops = () => { let n = 0; for (let i = s.people; i < s.N; i++) if (s.state[i] === 0 && s.posted(i)) n++; return n; }; let held = 0;
   while (s.t < s.second - 60 && s.t < 90000) { s.step(); if (s.t % 600 === 0) held = Math.max(held, cops()); } assert.deepEqual(count(), [0, 0, 0], 'nobody fights, blocks or joins on the first day');
   let best = [0, 0, 0], crew = 0;
@@ -206,7 +206,7 @@ if (due()) { // soldiers: nobody before 10,000 infected, then barricades around 
   assert(M.length >= 10 && s.cordon.done >= s.cordon.need * .5, `cordon ${JSON.stringify(s.cordon)}`); assert(men.filter(i => s.posted(i)).length > men.length * .6, 'at their posts'); console.log('soldiers ok', M.length, 'barricades, cordon', JSON.stringify(s.cordon), men.length, 'soldiers out');
 }
 if (due()) { // once hidden at home: out only for food, to leave the city or to join the militia, unless zombies are inside
-  const s = new Sim(world, { seed: 2 }), at = new Uint8Array(s.N), bad = {}; let left = 0;
+  const s = new Sim(world, { seed: 3, lethal: 0 }), at = new Uint8Array(s.N), bad = {}; let left = 0;
   let shop = false; const buy = s.goShopping, out = s.outDoor; s.goShopping = function (i) { shop = true; buy.call(this, i); shop = false; }; s.outDoor = function (i) { if (this.state[i] === 0 && this.aware[i] && this.atHome(i) && !this.zIn[this.bld[i]]) { left++; if (!shop && !this.errand[i] && ![Z.ESCAPE, Z.GUARD].includes(this.choice[i])) bad[this.choice[i]] = (bad[this.choice[i]] || 0) + 1; } return out.call(this, i); };
   while (s.t < 126000) s.step(); assert(left > 100, 'some go out: ' + left); assert.deepEqual(bad, {}, 'only for the three reasons'); console.log('staying home ok', left, 'went out');
 }
@@ -216,6 +216,19 @@ if (due()) { // sound map: a road with cars is loud, louder with more, silent wi
   assert(one >= 80 && s.rumble(L.id) > one, 'louder with more cars'); s.goOut(z, v, world.nx[v] + 30, world.ny[v]); s.setState(z, Z.ZOMBIE); s.grid(); s.backdrop(); s.field();
   assert(s.aV[s.cell(world.nx[v] + 30, world.ny[v])] > 40, 'heard by the zombie'); const V = s.soundscape(); assert(V[s.cell(world.nx[v], world.ny[v])] > 80, 'on the map');
   s.emit(world.nx[v], world.ny[v], 190, 10); s.field(); const c = s.cell(world.nx[v], world.ny[v]); assert(s.aV[c] > 170); s.t += 60; s.field(); assert(Math.abs(s.aV[c] - s.bV[c]) < .01, 'a sudden sound fades, the traffic stays'); console.log('sound map ok');
+}
+if (due()) { // trams and trains: a passenger turns, those on board are bitten, the next stop is where everybody comes out, and others then avoid it
+  const s = new Sim(world, { seed: 5, density: 10, start: 'none', lethal: 0, kill: 0 }); while (s.t < 9000) s.step(); assert(s.aboard > 50, 'people ride: ' + s.aboard);
+  const seen = new Set(); for (const v of s.trams) for (const i of v.riders) { assert(!seen.has(i) && s.on[i] === v, 'on one vehicle only'); seen.add(i); }
+  const v = s.trams.filter(v => !v.end && v.s1 > v.s0 && v.t1 - s.runsT > 45 && v.k < world.lines[v.l].stops.length - 1).sort((a, b) => b.riders.length - a.riders.length)[0], stop = world.lines[v.l].stops[v.k], i = v.riders[0], all = v.riders.slice(); assert(all.length > 4);
+  s.finish(); s.infect(i); s.turnAt[i] = s.t; while (!v.end) { s.step(); if (!v.end) for (const k of all) assert(s.loc[k] !== 1, 'nobody gets out between stops'); }
+  assert(v.sick && s.infested === 1 && all.some(k => k !== i && s.state[k]), 'bitten on board'); assert(s.skips(stop), 'others do not stop there'); assert(all.every(k => s.loc[k] !== Z.VEHICLE || s.on[k] !== v), 'everybody out');
+  assert(all.some(k => s.loc[k] === 1 && Math.hypot(s.x[k] - stop.x, s.y[k] - stop.y) < 150), 'at the next stop'); console.log(`trams ok: ${all.filter(k => s.state[k]).length} of ${all.length} on board infected, all out at ${stop.name}`);
+}
+if (due()) { // strains: the chance to die for good passes on with the bite; milder strains win by themselves, and only because they change a little
+  const go = o => { const s = new Sim(world, { seed: 3, density: 10, ...o }); while (s.t < 21600 && s.step()); return s; }, s = go({}), same = go({ mutation: 0 }), none = go({ lethal: 0 });
+  assert(s.killed > 50 && s.lethality() < .45, `selection: ${s.lethality()}`); assert(Math.abs(same.lethality() - .5) < 1e-6, 'no mutation, no change'); assert.equal(none.killed, 0);
+  const q = same.killed / (same.killed + same.bites - same.killed); assert(q > .35 && q < .6, 'about half: ' + q); console.log(`strains ok: 50% to ${Math.round(100 * s.lethality())}% in six hours, ${s.killed} dead for good`);
 }
 if (due()) { // when no zombie is left, time passes quickly but people still eat
   const s = new Sim(world, { seed: 2, alarm: 1, pantry: 2 }); while (s.t < 20000) s.step(); for (let i = 0; i < s.N; i++) if (s.state[i] === 1 || s.state[i] === 2) s.destroy(i); s.bitten.length = 0;

@@ -73,6 +73,7 @@
     <label>Zombies’ eyes <select id="blind"><option value="1">all blind, hunt by sound alone</option><option value="2">some are blind</option><option value="3">some are blind, then all go blind</option><option value="0">all can see and hear</option></select></label>
     <label id="l-blindp">Chance that a zombie is blind <output id="o-blindp"></output><input id="blindp" type="range" min="0" max="100" step="5"></label>
     <label id="l-blinddays">Every zombie is blind after <output id="o-blinddays"></output><input id="blinddays" type="range" min="1" max="60" step="1"></label>
+    <label>Bitten people who die for good, at the start <output id="o-lethal"></output><input id="lethal" type="range" min="0" max="95" step="5"></label>
     <label>How easily people kill zombies <output id="o-kill"></output><input id="kill" type="range" min="0" max="500" step="10"></label>
     <label>Average fitness (cardio) <output id="o-cardio"></output><input id="cardio" type="range" min="10" max="90" step="1"></label>
     <label>Average trust in strangers <output id="o-trust"></output><input id="trust" type="range" min="0" max="100" step="1"></label>
@@ -129,6 +130,7 @@
 <script src="js/world.js"></script>
 <script src="js/sim.js"></script>
 <script src="js/traffic.js"></script>
+<script src="js/transit.js"></script>
 <script src="js/army.js"></script>
 <script src="js/view3d.js"></script>
 <script src="js/map2d.js"></script>

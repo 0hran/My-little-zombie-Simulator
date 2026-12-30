@@ -70,6 +70,8 @@ Nothing is scripted after the first person gets the virus. The outcome comes fro
 - **Relief:** walking speed follows Tobler's hiking function (10 % up: 30 % slower; 20 % up: half speed) for people and zombies, also over bridges and through tunnels, which run evenly from end to end. Climbing 100 m costs 3 points of energy and also shortens sprints. Routes are the quickest on foot, uphill and downhill counted separately.
 - **Hills as refuges:** zombies with nothing to hunt avoid climbing (assumption, `climb` in `js/sim.js`); a sound draws them up all the same. People caught away from home can choose a hill within 3 km, at least 40 m above them, and shelter in a building there. Slopes do not affect cars, sound or long sight lines.
 - **Soldiers:** 2,000 ("Set up"), from half an hour after the 10,000 infected, in teams of six by truck. Every ten minutes the squares of 192 m where at least 20 zombies are (scaled) count as contaminated, and the teams block the first streets on every way out, up to 300 m further. They repair, shoot what comes to the barricade, and move outwards when a street is overrun.
+- **Trams and trains:** lines 1, 2, 3 and B, the coast line, the Paillon line and the narrow-gauge line follow their real tracks and stops, tunnels included. People walk to the stop, wait, change lines. When a passenger turns, nobody can leave before the next stop: the zombie bites those within reach, then everybody comes out there at once. For half an hour nothing else stops at that stop. People running for their life, bitten or not, jump on whatever stands at a stop.
+- **Strains:** half of the bitten die for good and never rise ("Set up"). Each infected carries its own chance to kill, passed on with the bite, slightly changed (`mutation`). Strains that kill most victims leave few zombies to spread them, so the average falls by itself.
 - **The Var bridges:** once 10,000 people are infected ("Set up"; scaled to the share simulated), the army closes the Pont Napoléon III, the motorway bridge, the M6202 bis bridge and the railway west. Nobody crosses in either direction; half the coastal trains stop. The hills and the coast road east stay open.
 - **Bravery** (0–100): from the second day, brave people at home may join the militia and man barricades nearby; brave people caught outside may also fight or block a street. The others stay hidden. The average is in "Set up".
 - **Police** go in 15 minutes after the alarm and hunt zombies. When there are more than three zombies per officer (adjustable), they stop hunting, go to the areas with most safe people indoors, and block and man the streets around them.
@@ -88,6 +90,8 @@ All rates are in `js/sim.js` and `js/traffic.js`.
 | `js/view3d.js`, `js/map2d.js`, `js/app.js` | 3D view, 2D map, interface |
 | `js/worker.js`, `js/host.js`, `js/link.js` | the engine on a core of its own, and what passes between it and the page. Without workers (or with `#one-core` in the address) it runs inside the page |
 | `tools/fetch_map.py`, `tools/fetch_shops.py`, `tools/build_map.py` | download the map and build `data/nice.json` |
+| `js/transit.js` | trams and trains |
+| `tools/fetch_lines.py`, `tools/build_lines.py` | add the tram and train lines to `data/nice.json` |
 | `tools/build_relief.py` | add the ground heights to `data/nice.json` |
 | `js/army.js` | soldiers: contaminated areas, their perimeter, who goes where |
 | `tests/check.js`, `tests/run.js` | consistency checks; a run in the terminal |

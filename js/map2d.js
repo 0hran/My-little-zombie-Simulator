@@ -10,6 +10,7 @@ class Map2D {
     this.look = [['green', '#2b3a35'], ['beach', '#5a4a4c'], ['paved', '#54455a'], ['sea', '#173a56'], ['water', '#245a78'], ['massena', '#79647a']].map(([k, c]) => [path(this.d.layers[k]), c]);
     this.edge = new Path2D(); ring(this.edge, this.d.area);
     const line = l => { const p = new Path2D(); for (const { p: r } of l) for (let i = 0; i < r.length; i += 2) i ? p.lineTo(r[i], r[i + 1]) : p.moveTo(r[0], r[1]); return p; };
+    this.tramways = world.lines.filter(l => !l.kind).map(l => { const p = new Path2D(); for (let i = 0; i < l.P.length; i += 3) i ? p.lineTo(l.P[i], l.P[i + 1]) : p.moveTo(l.P[i], l.P[i + 1]); return p; });
     this.rail = line(this.d.rail.filter(r => !r.under)); this.under = [[line(this.d.rail.filter(r => r.under)), 1.5]];
     const w = world, big = new Path2D(), mid = new Path2D(), small = new Path2D(), foot = new Path2D(), over = [new Path2D(), new Path2D(), new Path2D()], below = new Path2D();
     for (let k = 0; k < w.ea.length; k++) { const c = w.ec[k] % 20; if (w.ec[k] === 12) continue; const p = w.el[k] < 0 ? below : w.el[k] > 0 && c < 9 ? over[c <= 3 ? 0 : 1] : w.el[k] > 0 ? over[2] : c <= 3 ? big : c <= 5 ? mid : c <= 8 ? small : foot, a = w.ea[k], b = w.eb[k]; p.moveTo(w.nx[a], w.ny[a]); p.lineTo(w.nx[b], w.ny[b]); }
@@ -58,6 +59,7 @@ class Map2D {
     g.fillStyle = '#8d6f7e'; const x0 = -tx / k, x1 = (W - tx) / k, y1 = ty / k, y0 = (ty - H) / k;
     for (const t of this.tiles.values()) if (t.x < x1 + 150 && t.x + 650 > x0 && t.y < y1 + 150 && t.y + 650 > y0) g.fill(t.p, 'evenodd');
     g.strokeStyle = '#d8c9d6'; g.lineWidth = Math.max(1.5, 1 * pr / k); g.setLineDash([5 * pr / k, 3 * pr / k]); g.stroke(this.rail); g.setLineDash([]);
+    g.strokeStyle = '#4f8f96'; g.lineWidth = Math.max(1.2, 1.2 * pr / k); for (const p of this.tramways) g.stroke(p);      // tram lines, also where they run under ground
     g.lineCap = 'butt'; g.strokeStyle = '#a996ab'; g.setLineDash([3 * pr / k, 4 * pr / k]); for (const [p, w] of this.under) { g.lineWidth = Math.max(w * .6, pr / k); g.stroke(p); } g.setLineDash([]);      // tunnels
     for (const [p, w, q, from] of this.over) if (k / pr >= from) { const l = Math.max(w, pr / k); g.strokeStyle = '#1c1422'; g.lineWidth = l + 2.4 * pr / k; g.stroke(p); g.strokeStyle = q; g.lineWidth = l; g.stroke(p); } g.lineCap = 'round';      // bridges, over what they cross
     g.strokeStyle = '#bcaebb'; g.lineWidth = 1.2 * pr / k; g.setLineDash([6 * pr / k, 5 * pr / k]); g.stroke(this.edge); g.setLineDash([]);
@@ -89,7 +91,7 @@ class Map2D {
     g.setTransform(1, 0, 0, 1, 0, 0);
     if (this.k > .45) { const t = sim.focus ? sim.t + alpha : sim.lastCoarse + slide * sim.coarseDt, s = Math.max(2.4 * pr, 2 * k); g.fillStyle = '#f4ebe4'; for (const l of sim.onRoad) { const L = sw.links[l]; if (seen(L.x, L.y, L.len)) for (let q = 0; q < sim.lane[l].length; q++) { const p = sim.along(L, sim.carAt(l, q, t)); g.fillRect(tx + (p[0] + p[3] * 1.8) * k - s / 2, ty - (p[1] - p[2] * 1.8) * k - s / 2, s, s); } }
       g.fillStyle = '#8c7f8a'; for (const c of sim.wrecks) if (seen(c[0], c[1], 0)) { const q = c[6] ? 1.8 * s : s; g.fillStyle = c[6] ? '#ff4d3a' : '#8c7f8a'; g.fillRect(tx + c[0] * k - q / 2, ty - c[1] * k - q / 2, q, q); } }
-    this.people(sim, W, H, k, tx, ty, pr, alpha, slide); g.drawImage(this.dots, 0, 0);
+    this.tracks(sim, k, tx, ty, g, pr, alpha, slide); this.people(sim, W, H, k, tx, ty, pr, alpha, slide); g.drawImage(this.dots, 0, 0);
     for (const n of sim.noises) { const a = sim.t - n.t; if (a < 60 && seen(n.x, n.y, 30)) { g.strokeStyle = `rgba(255,108,180,${1 - a / 60})`; g.lineWidth = 1.5 * pr; g.beginPath(); g.arc(tx + n.x * k, ty - n.y * k, (3 + a * .2) * pr * Math.min(1, .15 + this.k * 2), 0, 7); g.stroke(); } }
     if (this.k > .9) for (const i of sim.larders) {                       // food shops: the ring empties with the shelves
       const b = B[i]; if (!seen(b.x, b.y, 30)) continue;
@@ -123,6 +125,14 @@ class Map2D {
       const c = view.cam.position, t = view.ctl.target, a = Math.atan2(-(t.z - c.z), t.x - c.x), px = tx + c.x * k, py = ty + c.z * k, f = Math.atan(Math.tan(view.cam.fov * Math.PI / 360) * view.cam.aspect), L = Math.max(30 * pr, Math.hypot(t.x - c.x, t.z - c.z) * k * 1.3);
       g.fillStyle = 'rgba(255,217,168,.16)'; g.strokeStyle = '#ffd9a8'; g.lineWidth = 1.5 * pr; g.beginPath(); g.moveTo(px, py); g.lineTo(px + Math.cos(a - f) * L, py - Math.sin(a - f) * L); g.lineTo(px + Math.cos(a + f) * L, py - Math.sin(a + f) * L); g.closePath(); g.fill(); g.stroke();
     }
+  }
+  tracks(sim, k, tx, ty, g, pr, alpha, slide) {      // trams and trains on their way
+    const w = this.w, t = sim.focus ? sim.t + alpha : sim.lastCoarse + slide * sim.coarseDt; g.lineCap = 'butt';
+    for (const v of sim.trams) {
+      const l = w.lines[v[0]], at = w.runs(v, t), long = Math.max(l.kind ? 144 : 44, (l.kind ? 13 : 9) * pr / k), a = w.onLine(l, at - long / 2), b = w.onLine(l, at + long / 2), x = tx + a[0] * k, y = ty - a[1] * k, X = tx + b[0] * k, Y = ty - b[1] * k, q = Math.max((l.kind ? 4.5 : 4) * pr, 2.8 * k);
+      for (const [c, m] of [['#1c1422', q + 2.4 * pr], [v[6] ? '#ff4d3a' : l.kind ? '#9ecbff' : '#7fe3e0', q]]) { g.strokeStyle = c; g.lineWidth = m; g.beginPath(); g.moveTo(x, y); g.lineTo(X, Y); g.stroke(); }
+    }
+    g.lineCap = 'round';
   }
   noise(sim, now, k, tx, ty, g, pr) {  // the sound map: what a zombie would hear, one pixel per square of 24 m
     const w = this.w, c = this.hush || (this.hush = document.createElement('canvas'));

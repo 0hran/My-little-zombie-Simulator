@@ -69,19 +69,20 @@ function chase() {                    // where the action is
 function stats() {
   const h = sim.sums.tally, o = sim.out;
   $('clock').textContent = stamp(sim.t);
-  $('stats').innerHTML = [['Healthy in the city', h.safe, 'var(--alive)'], ['Of whom know', h.know, '#ffffff'], ['Bitten', h.bitten, 'var(--bitten)'], ['Zombies', h.zombies, 'var(--zombie)'], ['Zombies killed', h.dead, '#8c7f8a'], ['Starved', h.starved, '#8c7f8a'], ['Got out of the city', o.car + o.train + o.foot, '#bcaebb'], ['Days of food in shops, each', Math.round(h.shelves / Math.max(1, h.safe + h.bitten)), 'var(--sun)']]
+  $('stats').innerHTML = [['Healthy in the city', h.safe, 'var(--alive)'], ['Of whom know', h.know, '#ffffff'], ['Bitten', h.bitten, 'var(--bitten)'], ['Zombies', h.zombies, 'var(--zombie)'], ['Died of a bite for good', h.killed, '#8c7f8a'], ['Zombies killed', h.dead, '#8c7f8a'], ['Starved', h.starved, '#8c7f8a'], ['Got out of the city', o.car + o.train + o.foot, '#bcaebb'], ['Days of food in shops, each', Math.round(h.shelves / Math.max(1, h.safe + h.bitten)), 'var(--sun)']]
     .map(([n, v, c]) => `<div><dt><i style="background:${c}"></i>${n}</dt><dd>${num(v)}</dd></div>`).join('');
 }
 function doing() {
-  const f = sim.sums.facts, n = sim.sums.deciding, list = n.map((v, i) => [v, i]).filter(([v, i]) => i && v).sort((a, b) => b[0] - a[0]);
-  const q = sim.sums.traffic, wait = q.platform.reduce((a, p) => a + p[1], 0), out = [['By car', q.out.car], ['By train', q.out.train], ['On foot', q.out.foot], ['Of them bitten', q.out.bitten], ['Cars driving', q.cars - q.stuck], ['Cars stuck', q.stuck], ['Cars abandoned', q.wrecks - q.crashes], ['Cars crashed', q.crashes], ['Waiting for trains', wait]];
+  const h = sim.sums.tally, f = sim.sums.facts, n = sim.sums.deciding, list = n.map((v, i) => [v, i]).filter(([v, i]) => i && v).sort((a, b) => b[0] - a[0]);
+  const q = sim.sums.traffic, wait = q.platform.reduce((a, p) => a + p[1], 0), out = [['By car', q.out.car], ['By train', q.out.train], ['On foot', q.out.foot], ['Of them bitten', q.out.bitten], ['Cars driving', q.cars - q.stuck], ['Cars stuck', q.stuck], ['Cars abandoned', q.wrecks - q.crashes], ['Cars crashed', q.crashes], ['Waiting for trains', wait], ['On trams and trains', q.aboard], ['Rides with zombies', q.infested]];
   $('doing').hidden = !list.length && !f[0] && !q.cars;
   const max = list.length ? list[0][0] : 1;
   const row = (n, v, m) => `<div><span>${n}</span><i style="width:${v ? Math.max(2, 46 * v / m) : 0}px"></i>${num(v)}</div>`;
   const part = (t, rows) => rows.length ? `<section><b>${t}</b>${rows.join('')}</section>` : '';
   $('doing').innerHTML = part('What healthy people know', ['Some are violent', 'Bites turn people', 'They hunt by ear', 'Crowds attract'].map((t, k) => row(t, f[k], Math.max(1, f[0])))) + part('What people chose', list.map(([v, i]) => row(i === 7 ? 'Reveal the bite' : i === 8 ? 'Hide the bite' : Z.CHOICES[i], v, max))) +
+    (sim.zero >= 0 ? part('The virus', [['Bites that kill for good', h.lethal], ['At the start', sim.o.lethal / 100]].map(([t, v]) => `<div><span>${t}</span><i style="width:${Math.round(46 * v)}px"></i>${Math.round(100 * v)}%</div>`)) : '') +
     part('Residents still healthy, by height of their home', sim.sums.byHeight.filter(t => t[2]).map(t => `<div><span>${t[0]}</span><i style="width:${Math.round(46 * t[1] / t[2])}px"></i>${Math.round(100 * t[1] / t[2])}%</div>`)) +
-    part('Leaving, and the roads', out.map(([n, v], k) => row(n, v, Math.max(1, ...(k < 4 ? out.slice(0, 4) : k < 8 ? out.slice(4, 8) : [out[8]]).map(e => e[1])))));
+    part('Leaving, and the roads', out.map(([n, v], k) => row(n, v, Math.max(1, ...(k < 4 ? out.slice(0, 4) : k < 8 ? out.slice(4, 8) : out.slice(8, 10).length && k < 10 ? out.slice(8, 10) : [out[10]]).map(e => e[1])))));
 }
 const svg = $('svg');
 function chart() {
@@ -198,7 +199,7 @@ function select(i, p = -1) {
 function table() {
   const f = sim.food; $('foodlog').textContent = `${num(f.trips)} trips for food, ${num(f.bargains)} bargains, ${num(f.thefts)} thefts of which ${num(f.caught)} caught.`;
   $('log').replaceChildren(...sim.events.map(e => { const li = document.createElement('li'), t = document.createElement('time'); t.textContent = stamp(e.t); li.append(t, e.text); return li; }));
-  $('table').innerHTML = '<tr><th>Time</th><th>Healthy</th><th>Bitten</th><th>Zombies</th><th>Killed</th><th>Starved</th><th>Got out</th></tr>' + sim.history.filter(h => h.t % (sim.t <= 2 * Z.DAY ? 3600 : sim.t <= 60 * Z.DAY ? Z.DAY : 7 * Z.DAY) === 0).map(h => `<tr><td>${stamp(h.t)}</td>${[h.safe, h.bitten, h.zombies, h.dead, h.starved, h.out].map(v => `<td>${num(v)}</td>`).join('')}</tr>`).join('');
+  $('table').innerHTML = '<tr><th>Time</th><th>Healthy</th><th>Bitten</th><th>Zombies</th><th>Died of a bite</th><th>Killed</th><th>Bites that kill</th><th>Starved</th><th>Got out</th></tr>' + sim.history.filter(h => h.t % (sim.t <= 2 * Z.DAY ? 3600 : sim.t <= 60 * Z.DAY ? Z.DAY : 7 * Z.DAY) === 0).map(h => `<tr><td>${stamp(h.t)}</td>${[h.safe, h.bitten, h.zombies, h.killed, h.dead, Math.round(100 * h.lethal) + '%', h.starved, h.out].map(v => `<td>${typeof v === 'string' ? v : num(v)}</td>`).join('')}</tr>`).join('');
 }
 
 /* ---- main loop ---- */
@@ -250,7 +251,7 @@ $('tclose').onclick = () => $('tabled').close();
 const side = open => { document.body.classList.toggle('focus', !open); $('lowb').textContent = open ? 'Hide lower panels' : 'Show lower panels'; $('lowb').setAttribute('aria-expanded', open); chart.w = 0; dirty = 0; };      // on the right, in place of the 2D map
 $('lowb').onclick = () => side(document.body.classList.contains('focus'));
 $('views').addEventListener('click', e => { if (e.target.dataset.v && e.target.dataset.v !== 'd3') side(false); });      // asking for the map puts the panel away
-const F = { kill: ['kill', v => v == 0 ? 'never' : `×${(v / 100).toFixed(1)}`], runspeed: ['runSpeed', v => `${(+v).toFixed(1)} m/s`], speed: ['zombieSpeed', v => `${(+v).toFixed(1)} m/s`], police: ['police', v => num(+v)], alarm: ['alarm', v => num(+v)], soldiers: ['soldiers', v => num(+v)], army: ['army', v => v == 0 ? 'never' : num(+v)], exodus: ['exodus', v => v + '%'], cars: ['cars', v => v + '%'], trains: ['trains', v => v == 0 ? 'none' : v], seats: ['seats', v => num(+v)], cardio: ['cardio', v => v], trust: ['trust', v => v], bravery: ['bravery', v => v], outnumber: ['outnumber', v => `${v} to 1`], pantry: ['pantry', v => `${v} days`], flee: ['flee', v => v + '%'], curious: ['curious', v => v + '%'], blindp: ['blindP', v => v + '%'], blinddays: ['blindDays', v => v == 1 ? '1 day' : `${v} days`] };
+const F = { lethal: ['lethal', v => v + '%'], kill: ['kill', v => v == 0 ? 'never' : `×${(v / 100).toFixed(1)}`], runspeed: ['runSpeed', v => `${(+v).toFixed(1)} m/s`], speed: ['zombieSpeed', v => `${(+v).toFixed(1)} m/s`], police: ['police', v => num(+v)], alarm: ['alarm', v => num(+v)], soldiers: ['soldiers', v => num(+v)], army: ['army', v => v == 0 ? 'never' : num(+v)], exodus: ['exodus', v => v + '%'], cars: ['cars', v => v + '%'], trains: ['trains', v => v == 0 ? 'none' : v], seats: ['seats', v => num(+v)], cardio: ['cardio', v => v], trust: ['trust', v => v], bravery: ['bravery', v => v], outnumber: ['outnumber', v => `${v} to 1`], pantry: ['pantry', v => `${v} days`], flee: ['flee', v => v + '%'], curious: ['curious', v => v + '%'], blindp: ['blindP', v => v + '%'], blinddays: ['blindDays', v => v == 1 ? '1 day' : `${v} days`] };
 const mix = [1, 2, 3, 4, 11, 6, 10, 9, 5];
 $('mix').innerHTML = mix.map(c => `<label>${Z.CHOICES[c]} <output id="o-c${c}"></output><input id="c${c}" type="range" min="0" max="100" step="1"></label>`).join('');
 const mixf = [0, 1, 2, 3];

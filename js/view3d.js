@@ -86,7 +86,6 @@ class View3D {
     for (const [{ p: r, z, under }, h] of [...this.d.rail.map(r => [r, 1.3]), ...this.d.tram.map(r => [r, .9])]) for (let i = 2; i < r.length; i += 2) if (!under && !(z && z[i / 2] + z[i / 2 - 1] > .1) && this.inStage(r[i - 2], r[i - 1]) && this.inStage(r[i], r[i + 1])) strip(P[2], r[i - 2], r[i - 1], r[i], r[i + 1], h);
     [[0x77727a, 7], [0xcdbda6, 1], [0x4d4950, 8]].forEach(([color, k], i) => { if (!P[i].length) return; const g = new THREE.BufferGeometry(), n = new Float32Array(P[i].length); for (let q = 2; q < n.length; q += 3) n[q] = 1; g.setAttribute('position', new THREE.Float32BufferAttribute(P[i], 3)); g.setAttribute('normal', new THREE.BufferAttribute(n, 3)); this.flat(g, color, k); });
     this.links = w.links.filter(l => l.nodes.some(v => this.inStage(w.nx[v], w.ny[v]))).map(l => ({ l, two: (w.linkFrom.get(l.b) || []).some(k => w.links[k].b === l.a) }));
-    this.halts = this.sim ? this.platforms() : [];
   }
   decks() {                            // bridges, their ramps, pillars and tunnel mouths; heights come from tools/build_map.py
     const w = this.w, P = [], N = [], K = [], C = new THREE.Color(), col = h => { C.set(h).convertSRGBToLinear(); return [C.r, C.g, C.b]; }, road = col(0x827d85), path = col(0xcdbda6), wall = col(0xb7aea2), rail = col(0x4d4950), bed = col(0xa39b90), dark = col(0x120f16);
@@ -117,14 +116,6 @@ class View3D {
     for (const [x, y, z, h, dx, dy] of legs) { if (low.some(v => Math.abs(w.nx[v] - x) < 5 && Math.abs(w.ny[v] - y) < 5)) continue; const l = Math.hypot(dx, dy) || 1; box(x, y, 0, z - .9, .6, Math.max(.6, h * .45), dx / l, dy / l, wall); }
     if (!P.length) return; const g = new THREE.BufferGeometry(); for (const [n, a] of [['position', P], ['normal', N], ['color', K]]) g.setAttribute(n, new THREE.Float32BufferAttribute(a, 3));
     const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide })); m.castShadow = m.receiveShadow = true; this.set.add(m);
-  }
-  platforms() {                        // the piece of track next to each station here, for the train
-    return this.sim.stations.filter(s => this.inStage(s.x, s.y)).map(s => {
-      let best = null, bd = 150; for (const t of this.d.rail) if (!t.under) for (let i = 0; i < t.p.length; i += 2) { const d = Math.hypot(t.p[i] - s.x, t.p[i + 1] - s.y); if (d < bd) { bd = d; best = [t, i]; } }
-      if (!best) return null; const [{ p: r, z }, at] = best, pts = []; for (let i = 0; i < r.length; i += 2) pts.push([r[i], r[i + 1], (z ? z[i / 2] : 0) + this.w.alt(r[i], r[i + 1])]);
-      let from = 0; for (let i = 1; i <= at / 2; i++) from += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
-      return { s, pts, from };
-    }).filter(Boolean);
   }
   roofline(ring) {                     // the ring moved inwards for a sloping roof, or null where that would fold over
     const n = ring.length / 2; if (n > 24) return null; let A = 0; for (let k = 0; k < n; k++) { const j = (k + 1) % n; A += ring[2 * k] * ring[2 * j + 1] - ring[2 * j] * ring[2 * k + 1]; }
@@ -268,7 +259,9 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
     const inst = (g, n) => { const m = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ vertexColors: true }), n); m.count = 0; m.frustumCulled = false; m.castShadow = true; this.scene.add(m); return m; };
     const wheel = (x, z) => box(.24, .62, .62, x, .31, z), carG = this.merge([[box(1.75, .62, 4.1, 0, .72, 0), 0xffffff], [box(1.5, .55, 2.1, 0, 1.28, -.2), 0x2c3440], [box(1.42, .06, 1.9, 0, 1.58, -.2), 0xffffff], [wheel(-.8, 1.3), 0x1c1a20], [wheel(.8, 1.3), 0x1c1a20], [wheel(-.8, -1.3), 0x1c1a20], [wheel(.8, -1.3), 0x1c1a20]]);
     this.cars = inst(carG, 4000); this.cars.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(12000), 3);
-    this.train = inst(this.merge([[box(2.8, 2.7, 17.4, 0, 2.1, 0), 0xe9e6e2], [box(2.84, .9, 16.4, 0, 2.5, 0), 0x27303c], [box(2.86, .5, 17.4, 0, 1.1, 0), 0x2f6fb0], [box(2.2, .7, 15, 0, .5, 0), 0x2a272e]]), 32);
+    this.train = inst(this.merge([[box(2.8, 2.7, 17.4, 0, 2.1, 0), 0xe9e6e2], [box(2.84, .9, 16.4, 0, 2.5, 0), 0x27303c], [box(2.86, .5, 17.4, 0, 1.1, 0), 0x2f6fb0], [box(2.2, .7, 15, 0, .5, 0), 0x2a272e]]), 96);
+    this.trams = inst(this.merge([[box(2.65, 2.5, 8.5, 0, 1.85, 0), 0xf1efec], [box(2.69, 1.15, 7.6, 0, 2.05, 0), 0x232b35], [box(2.3, .25, 7, 0, 3.2, 0), 0xb9bcc2], [box(2.68, .3, 8.5, 0, .75, 0), 0xc3d3dc]]), 200);
+    for (const [m, n] of [[this.train, 96], [this.trams, 200]]) m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3 * n).fill(1), 3);
     const fan = new THREE.CircleGeometry(1, 24, -1.137, 2.274); fan.rotateX(-Math.PI / 2);      // 130 degrees, facing east
     this.fan = new THREE.Mesh(fan, new THREE.MeshBasicMaterial({ color: 0xffd9a8, transparent: true, opacity: .3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -20, polygonOffsetUnits: -100, side: THREE.DoubleSide })); this.scene.add(this.fan);
     const rim = [0, 0, 0]; for (let k = 0; k <= 24; k++) { const q = -1.137 + 2.274 * k / 24; rim.push(Math.cos(q), 0, -Math.sin(q)); }
@@ -283,7 +276,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
   flashes() {
     this.rings = Array.from({ length: 16 }, () => { const m = new THREE.Mesh(new THREE.RingGeometry(.86, 1, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff5fae, transparent: true, depthWrite: false })); m.visible = false; this.scene.add(m); return m; });
   }
-  reset(sim) { this.sim = sim; this.halts = this.platforms(); this.yaw = new Float32Array(sim.N); this.focusAt = null; this.follow = true; }
+  reset(sim) { this.sim = sim; this.yaw = new Float32Array(sim.N); this.focusAt = null; this.follow = true; }
   updateBuildings(live, ill, selected) {   // shares of people awake with the light on and of infected, 0..1, by building
     this.ids.forEach((b, i) => { this.info[4 * i] = live[b] * 255; this.info[4 * i + 1] = ill[b] * 255; this.info[4 * i + 2] = b === selected ? 255 : 0; });
     this.infoTex.needsUpdate = true;
@@ -391,10 +384,17 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
     for (const { l, two } of this.links) { const q = s.lane[l.id]; for (let k = 0; k < q.length; k++) { const [x, y, u, v, , up] = s.along(l, s.carAt(l.id, k, now)), side = two ? 1.7 + 3 * (k % l.lanes) : (k % l.lanes - (l.lanes - 1) / 2) * 3; if (this.inStage(x, y)) put(x + v * side, y - u * side, u, v, s.seedOf(l.id, k), 1, up); } }
     for (const [x, y, u, v, seed, up, across] of s.wrecks) if (this.inStage(x, y)) { const a = (seed % 9 - 4) * .12 + (across ? 1.45 : 0), c = Math.cos(a), d = Math.sin(a), side = across ? .3 : 1.2 + seed % 4 * .7; put(x + v * side, y - u * side, u * c - v * d, u * d + v * c, seed, .75, up); }
     this.cars.count = n; this.cars.instanceMatrix.needsUpdate = true; this.cars.instanceColor.needsUpdate = true; n = 0;
-    for (const h of this.halts) {      // stands for a minute, then pulls out
-      const age = now - h.s.last; if (age < 0 || age > 110 || n > 24) continue; const go = age > 60 ? (age - 60) ** 2 * .35 : 0;
-      for (let k = -4; k < 4; k++) { let d = h.from + k * 18 + 9 + go, i = 1; if (d < 0) continue; for (; i < h.pts.length; i++) { const [ax, ay] = h.pts[i - 1], [bx, by] = h.pts[i], L = Math.hypot(bx - ax, by - ay) || .01; if (d <= L) { const x = ax + (bx - ax) * d / L, y = ay + (by - ay) * d / L; if (this.inStage(x, y)) { o.position.set(x, .1 + h.pts[i - 1][2] + (h.pts[i][2] - h.pts[i - 1][2]) * d / L, -y); o.rotation.set(0, Math.atan2(bx - ax, -(by - ay)), 0); o.scale.set(1, 1, 1); o.updateMatrix(); this.train.setMatrixAt(n++, o.matrix); } break; } d -= L; } }
+    let nt = 0; const wash = (M, k, sick) => { M.instanceColor.array.set(sick ? [1, .35, .3] : [1, 1, 1], 3 * k); };
+    for (const v of s.trams) {         // trams of five cars, trains of eight, or of two on the small line; red with zombies on board
+      const l = this.w.lines[v[0]], big = l.kind, cars = !big ? 5 : l.name === 'Pine cone train' ? 2 : 8, gap = big ? 18 : 8.8, M = big ? this.train : this.trams, max = big ? 96 : 200, head = this.w.runs(v, now) + (big ? cars * gap / 2 : 22);
+      const [x, y] = this.w.onLine(l, head); if (!this.inStage(x, y) && !this.inStage(...this.w.onLine(l, head - cars * gap))) continue;
+      for (let k = 0; k < cars; k++) {
+        const d = head - (k + .5) * gap; if (d < 0 || d > l.len || this.w.below(l, d) || (big ? n : nt) >= max) continue;
+        const a = this.w.onLine(l, d - gap * .4), b = this.w.onLine(l, d + gap * .4), X = (a[0] + b[0]) / 2, Y = (a[1] + b[1]) / 2; if (!this.inStage(X, Y)) continue;
+        const ga = this.w.alt(a[0], a[1]) + a[4], gb = this.w.alt(b[0], b[1]) + b[4]; o.position.set(X, .1 + (ga + gb) / 2, -Y); o.rotation.set(Math.atan2(ga - gb, gap * .8), Math.atan2(b[0] - a[0], -(b[1] - a[1])), 0, 'YXZ'); o.scale.set(1, 1, 1); o.updateMatrix(); const q = big ? n++ : nt++; M.setMatrixAt(q, o.matrix); wash(M, q, v[6]);
+      }
     }
+    this.trams.count = nt; this.trams.instanceMatrix.needsUpdate = this.trams.instanceColor.needsUpdate = this.train.instanceColor.needsUpdate = true;
     this.train.count = n; this.train.instanceMatrix.needsUpdate = true;
   }
   names(scale) {                       // name tags over tracked people

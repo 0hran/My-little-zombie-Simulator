@@ -31,14 +31,14 @@ Object.assign(Z.Sim.prototype, {
     const w = this.w, n = this.destNode(dest);
     if (dest !== GATE && (w.nx[n] - x) ** 2 + (w.ny[n] - y) ** 2 < FAR * FAR) return false;
     if (this.hasCar(i) && this.way[i] !== BYTRAIN && (dest === GATE || this.loc[i] === AWAY || this.aware[i] || this.r() < .28) && (!this.aware[i] || this.loc[i] === INSIDE) && this.startCar([i], dest, w.nodeAt(x, y))) return true;
-    if (this.t > this.busEnd) return false;
+    if (this.t > this.busEnd) return false; if (this.byLine(i, dest, x, y)) return true;
     this.ride(i, dest, x, y); return true;
   },
   ride(i, dest, x, y) {               // bus or tram: not drawn, people reappear at the other end
     const w = this.w, n = dest === GATE ? -1 : this.destNode(dest), d = n < 0 ? 4000 : Math.hypot(w.nx[n] - x, w.ny[n] - y), m = Math.floor(this.t / 60) + 5 + Math.ceil(d / 260);
     this.leave(i); this.loc[i] = VEHICLE; this.veh[i] = null; this.dest[i] = dest; this.mode[i] = TRAVEL; this.x[i] = this.px[i] = x; this.y[i] = this.py[i] = y;
     const q = this.rides.get(m); q ? q.push(i) : this.rides.set(m, [i]);
-    if (this.diaries.has(i)) this.note(i, dest === GATE ? 'Takes the train out of the city' : 'Takes the bus or tram');
+    if (this.diaries.has(i)) this.note(i, dest === GATE ? 'Takes the train out of the city' : 'Takes the bus');
   },
   alight(i) {
     if (this.loc[i] !== VEHICLE || this.veh[i] || this.state[i] > BITTEN) return;
@@ -75,6 +75,7 @@ Object.assign(Z.Sim.prototype, {
   },
   freed(l) { this.due[l] = 0; const q = this.stalled.get(l); if (q) { this.stalled.delete(l); for (const k of q) this.due[k] = 0; } },      // a car left this road: those waiting for the room can go
   moveCars(h) {                       // h seconds of traffic
+    this.rail(h);
     if (!this.cars) return;
     const links = this.w.links, on = this.onRoad, t = this.t, m = on.length, s0 = this.r() * m | 0, ct = this.carT += h, { due, seen, credit } = this;
     for (let k = 0; k < m; k++) {
@@ -219,9 +220,9 @@ Object.assign(Z.Sim.prototype, {
     if (this.way[i] === BYTRAIN) { const s = this.stationFor(i); if (s) { for (const k of party) { this.note(k, `Heads for the station ${s.name}`); this.send(k, -10 - s.node); } return; } for (const k of party) this.way[k] = ONFOOT; }
     for (const k of party) { this.note(k, 'Sets off on foot to leave the city'); this.send(k, GATE); }
   },
-  stationFor(i) { let best = null, bd = Infinity; for (const s of this.stations) { if (s.shut || !this.o.trains) continue; const d = (s.main ? 1 : 6) * (s.x - this.x[i]) ** 2 + (s.y - this.y[i]) ** 2; if (d < bd) { bd = d; best = s; } } return best; },
+  stationFor(i) { let best = null, bd = Infinity; for (const s of this.stations) { if (s.shut || !s.lines || !this.o.trains) continue; const d = (s.main ? 1 : 6) * (s.x - this.x[i]) ** 2 + (s.y - this.y[i]) ** 2; if (d < bd) { bd = d; best = s; } } return best; },
   joinPlatform(i) {
-    const s = this.stations.find(q => q.node === this.node[i]) || this.stationFor(i); if (!s || s.shut) { this.way[i] = ONFOOT; return this.escape(i); }
+    this.leg[i] = null; const s = this.stations.find(q => q.node === this.node[i] && q.lines) || this.stationFor(i); if (!s || s.shut) { this.way[i] = ONFOOT; return this.escape(i); }
     const a = this.r() * 6.283, d = Math.sqrt(this.r()) * Math.min(60, 6 + Math.sqrt(s.wait.length) * .9), x = this.w.nx[s.node] + Math.cos(a) * d, y = this.w.ny[s.node] + Math.sin(a) * d;
     if (this.w.open(x, y)) { this.x[i] = x; this.y[i] = y; }
     this.mode[i] = PLATFORM; this.wait[i] = this.t; s.wait.push(i); this.note(i, `Waits for a train at ${s.name}`);
@@ -244,30 +245,24 @@ Object.assign(Z.Sim.prototype, {
     const b = this.army[0]; this.log('alert', 'The army closes the bridges over the Var', b && b.x, b && b.y);
   },
   trains() {                          // once a minute
-    const m = this.t / 60, h = (this.t / 3600 + 6) % 24, gap = Math.max(2, Math.round(60 / Math.max(.5, this.o.trains)));
+    const m = this.t / 60;
     this.stations.forEach((s, k) => {
       const zeds = this.cn ? this.crowdAt(s.x, s.y) : 0;
       if (s.wait.length > 20 && m % 2 === 0) this.emit(s.x, s.y, Math.min(110, 12 + 3 * Math.sqrt(s.wait.length)), 130);        // the crowd is loud
       if (!s.shut && zeds > 6) { s.shut = true; this.log('mark', `Zombies at the station ${s.name}: trains no longer stop`, s.x, s.y); for (const i of s.wait) if (this.loc[i] === STREET && this.mode[i] === PLATFORM) { this.way[i] = 0; this.packed[i] = 2; this.mode[i] = TRAVEL; this.act2(i); } s.wait = []; }
       else if (s.shut && !zeds && this.r() < .01) s.shut = false;
-      if (!this.o.trains || s.shut || (h < 5 && !this.panic) || (m + k * 3) % (s.main ? gap * (this.army && /Augustin|Ville|Riquier/.test(s.name) ? 2 : 1) : gap * 4)) return;      // nothing to the west any more once the Var bridges are shut
-      s.last = this.t; if (!s.wait.length) return;
-      const list = s.wait.filter(i => this.loc[i] === STREET && this.mode[i] === PLATFORM && this.state[i] <= BITTEN); let seats = Math.round(this.o.seats * this.o.density / 100 * (s.main ? 1 : .2)); const stay = [];
-      for (const i of list) if (seats > 0) { seats--; this.note(i, `Gets on a train at ${s.name}`); this.goAway(i); } else stay.push(i);
-      s.wait = stay; s.left = stay.length;
-      if (stay.length > 50) this.once('full' + k, 'mark', `Train full at ${s.name}, ${stay.length.toLocaleString('en')} people left waiting`, s.x, s.y);
-      for (const i of stay) if (this.t - this.wait[i] > 7200 && this.r() < .15) { this.way[i] = ONFOOT; this.mode[i] = TRAVEL; this.note(i, 'Gives up on the train'); this.act2(i); }
+      for (const i of s.wait) if (this.mode[i] === PLATFORM && this.loc[i] === STREET && !this.leg[i] && this.t - this.wait[i] > 7200 && this.r() < .15) { this.way[i] = ONFOOT; this.mode[i] = TRAVEL; this.note(i, 'Gives up on the train'); this.act2(i); }
     });
   },
   transport() {                       // once a minute
     const m = this.t / 60, r = this.rides.get(m), d = this.departs.get(m);
     if (r) { this.rides.delete(m); for (const i of r) this.alight(i); }
     if (d) { this.departs.delete(m); for (const i of d) if (this.state[i] <= BITTEN && this.choice[i] === ESCAPE && this.loc[i] === INSIDE && this.mode[i] !== DOWN) this.escape(i); }
-    this.barriers(); this.trains(); this.patience();
+    this.barriers(); this.trains(); this.stopsCare(); this.patience();
   },
   traffic() {                         // figures for the panel
     let stuck = 0, waiting = 0; for (const l of this.onRoad) { for (const c of this.lane[l]) if (this.t - c.moved > 180) stuck++; waiting += this.yard[l].length; }
-    return { cars: this.cars, stuck: stuck + waiting, platform: this.stations.map(s => [s.name, s.wait.length, s.shut]), out: this.out, wrecks: this.wrecks.length, crashes: this.crashes };
+    return { cars: this.cars, stuck: stuck + waiting, platform: this.stations.map(s => [s.name, s.wait.length, s.shut]), out: this.out, aboard: this.aboard, infested: this.infested, wrecks: this.wrecks.length, crashes: this.crashes };
   },
 });
 Object.assign(Z, { BYCAR, BYTRAIN, ONFOOT });
