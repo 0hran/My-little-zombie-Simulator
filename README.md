@@ -34,9 +34,10 @@ Nothing is scripted after patient zero turns at about 08:24. The outcome comes f
 - **Running:** zombies chase at 4 m/s during their first day, then at 2.5 m/s. People sprint at roughly 2 to 3.5 m/s and tire. How long and how fast zombies run is in "Set up".
 - **Knowing:** a person either knows about zombies or does not. Those who don't know go closer to look, staying about 10 m away, until they understand. Those who know run (92% by default, less for fighters).
 - **Food:** homes start with a few days of food. When it runs out people go to a shop, bargain, steal or scavenge, or hold out. Lorries restock shops only when no zombie is near. Tap water is assumed to keep running.
-- **Energy, cardio, trust:** energy falls when awake and recovers asleep; cardio sets sprint speed and length; trust decides whether people believe warnings, open a barricade or bargain, and drops after thefts.
+- **Energy, cardio, trust:** energy falls when awake and recovers asleep; cardio sets sprint speed and length; trust (0–100) decides how people who know treat each other, and drops after thefts or when a companion turns.
+- **Cooperation:** at 65 or more, people join others in the street, look for occupied buildings, take people in, open barricades, build them together, trade food and help fight in their flat. At 35 or less they keep their distance, shut themselves in an empty flat if there is one, never open and never trade. In between, it varies.
 - **Tracking:** tracked people have a name tag, a card and a diary, on or off screen.
-- **Choices:** a person who sees a zombie, is warned, or shares a building with a zombie chooses to go home, hide, barricade, leave, fight or warn others. Bitten people isolate or hide the bite. "Set up" changes how common each choice is. Click a person to choose for them.
+- **Choices:** a person who sees a zombie, is warned, or shares a building with a zombie chooses to go home, hide, barricade, leave, fight or warn others. Bitten people make the same choices, and nobody can tell they are bitten: they are let into barricaded buildings, share food and turn among the others. Zombies leave them alone. A slider can make some lock themselves away (off by default). Patient zero does not know what the bite means and lives a normal day until turning. "Set up" changes how common each choice is. Click a person to choose for them.
 - **Barricades** build up on street doors, keep most strangers out, and are worn down by zombies.
 - **Authorities** (alert, cordon, police) are optional and off by default.
 

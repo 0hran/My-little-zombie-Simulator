@@ -119,6 +119,7 @@ function panel() {
   el.querySelectorAll('.fs').forEach((e, k) => { e.textContent = `${b.food[k][1] || 'Unnamed'} (${b.food[k][0]})`; });
   el.scrollTop = top;
 }
+const stance = i => { const v = sim.open(i); return v === 0 ? 'Distrustful: keeps away from others and does not cooperate' : v === 1 ? 'Trusting: joins others, helps and opens the door' : 'Wary: sometimes cooperates'; };
 function doingNow(i) {
   if (sim.state[i] === Z.ZOMBIE) return sim.t - sim.born[i] < sim.o.runDays * Z.DAY ? 'Can run' : 'Slow';
   if (sim.asleep[i]) return 'Asleep';
@@ -148,13 +149,13 @@ $('cast').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.d
 function person(el) {
   const i = who, s = sim.state[i], b = world.d.buildings, at = sim.loc[i] === Z.INSIDE ? 'inside ' + (b[sim.bld[i]].n || 'a building') : sim.loc[i] === Z.AWAY ? 'out of the area' : 'in the street';
   const kind = ['Resident', 'Hotel guest', 'Day visitor', 'Police officer'][sim.kind[i]], state = ['Healthy', 'Bitten', 'Zombie', 'Dead'][s], on = sim.diaries.has(i), top = el.scrollTop;
-  const can = s <= 1 && sim.kind[i] !== 3 && sim.loc[i] !== Z.AWAY, opt = s === 0 ? [1, 2, 3, 4, 5, 6] : [7, 8];
+  const can = s <= 1 && sim.kind[i] !== 3 && sim.loc[i] !== Z.AWAY, opt = s === 0 ? [1, 2, 3, 4, 5, 6] : [1, 2, 3, 4, 5, 6, 7];
   el.innerHTML = '<button class="x" aria-label="Close">✕</button><h2></h2><p class="k"></p><p class="c"></p>' + (s <= 1 ? '<div class="bars">' + [['Energy', sim.energy[i], Math.round(sim.energy[i])], ['Cardio', sim.cardio[i], Math.round(sim.cardio[i])], ['Trust', sim.trust[i], Math.round(sim.trust[i])], (q => [sim.home[i] >= 0 ? 'Food at home' : 'Food', q * 10, `${q.toFixed(1)} days`])(sim.home[i] >= 0 ? sim.pantry[sim.grp[i]] / sim.gPeople[sim.grp[i]].length : sim.stock(i)), ['Missed meals', sim.hunger[i] / sim.limit[i] * 100, `${sim.hunger[i].toFixed(1)} days`]].map(([n, v, t]) => `<span>${n}</span><i><b style="width:${Math.min(100, v)}%"></b></i><span>${t}</span>`).join('') + '</div>' : '') + `<div class="opts"><button data-track>${on ? 'Stop tracking' : 'Track this person'}</button></div>` + (can ? '<p style="margin-top:12px"><b>Choose for them</b></p><div class="opts">' + opt.filter(c => c !== 1 || sim.home[i] >= 0).map(c => `<button data-c="${c}" aria-pressed="${sim.choice[i] === c}">${Z.CHOICES[c]}</button>`).join('') + '</div>' : '') + (on ? '<ol class="diary"></ol>' : '');
   el.querySelector('h2').textContent = `${sim.name[i]}, ${sim.age[i]}`;
   if (on) el.querySelector('.diary').replaceChildren(...sim.diaries.get(i).slice(-14).reverse().map(e => { const li = document.createElement('li'), t = document.createElement('time'); t.textContent = stamp(e.t); li.append(t, e.text); return li; }));
   el.scrollTop = top;
   el.querySelector('.k').textContent = `${i === sim.zero ? 'Patient zero' : kind}. ${state}, ${at}` + (sim.home[i] >= 0 ? `. Lives at ${b[sim.home[i]].n || 'an unnamed building'}.` : '.');
-  el.querySelector('.c').textContent = s <= 1 && sim.kind[i] !== 3 ? `${sim.aware[i] ? 'Knows about the zombies' : 'Does not know about the zombies'}. ${doingNow(i)}` : '';
+  el.querySelector('.c').textContent = s <= 1 && sim.kind[i] !== 3 ? `${sim.aware[i] ? 'Knows about the zombies' : 'Does not know about the zombies'}. ${doingNow(i)}. ${sim.aware[i] ? stance(i) : ''}` : '';
 }
 $('bld').addEventListener('click', e => {
   const c = e.target.closest('[data-c]');

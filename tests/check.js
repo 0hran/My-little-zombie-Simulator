@@ -14,7 +14,7 @@ function audit(s) {
     if (s.state[i] === Z.ZOMBIE) assert.equal(s.choice[i], 0, 'zombies make no choices');
   }
   assert.deepEqual(c, s.count, 'state counts');
-  s.inside.forEach((l, b) => { const z = l.filter(i => s.state[i] === Z.ZOMBIE).length; zAll += z; assert.equal(z, s.zIn[b], 'zombies per building'); assert.equal(l.filter(i => s.state[i] === Z.HUMAN).length, s.hIn[b], 'people per building'); });
+  s.inside.forEach((l, b) => { const z = l.filter(i => s.state[i] === Z.ZOMBIE).length; zAll += z; assert.equal(z, s.zIn[b], 'zombies per building'); assert.equal(l.filter(i => s.state[i] <= Z.BITTEN).length, s.hIn[b], 'people per building'); });
   assert.equal(zAll, s.zInAll, 'zombies indoors');
   for (const q of [s.pantry, s.dry, s.fresh]) for (const v of q) assert(v >= 0 && Number.isFinite(v), 'food');
 }
@@ -47,6 +47,22 @@ for (const seed of seeds) {
   const s = new Z.Sim(world, { seed: 3 }); s.born[7] = 1000; s.t = 2000; assert.equal(s.chaseSpeed(7), 4);
   s.t = 1000 + Z.DAY; assert.equal(s.chaseSpeed(7), 2.5); s.o.runDays = 0; s.t = 1000; assert.equal(s.chaseSpeed(7), 2.5);
   console.log('running ok');
+}
+{ // the bitten behave like people who know, and nobody can tell
+  const s = new Z.Sim(world, { seed: 3, flee: 100, incubation: 600 }); s.focus = { x: 0, y: 0, r: 200 };
+  const [a, z] = s.inside.flat().filter(i => i !== s.zero), n = s.w.nodeAt(0, 0), X = s.w.nx[n], Y = s.w.ny[n];
+  s.goOut(z, n, X + 18, Y); s.setState(z, Z.ZOMBIE); s.goOut(a, n, X, Y); s.t = 100 + a % 2;
+  s.energy[a] = 0; while (s.state[a] === Z.HUMAN) s.attack(z, a, false);
+  assert(s.choice[a] >= 1 && s.choice[a] <= 6, 'an ordinary choice');
+  s.goOut(a, n, X, Y); s.choice[a] = 2; s.mode[a] = 0; s.nerve[a] = 0; s.head[a] = 0; s.buckets(); s.person(a); assert.equal(s.mode[a], Z.FLEE, 'runs from zombies');
+  const b = s.home[a]; s.bar[b] = 100; for (const k of s.inside[b]) s.trust[k] = 100; assert(s.admitted(b), 'let in like anyone');
+  console.log('bitten ok');
+}
+{ // trust: joins, takes in, opens; distrust: none of it
+  const s = new Z.Sim(world, { seed: 3 }), folk = s.inside.flat().filter(i => i !== s.zero), [a, k] = folk, B = s.w.d.buildings;
+  const b = s.inside.findIndex((l, q) => l.length > 3 && B[q].u > s.flats[q].length + 3 && q !== s.home[a] && q !== s.home[k]);
+  const go = t => { for (const i of folk) s.trust[i] = t; for (const i of [a, k]) { s.goOut(i, 5, s.w.nx[5], s.w.ny[5]); s.aware[i] = 1; s.choice[i] = 2; s.mode[i] = Z.TRAVEL; } s.dest[a] = s.home[a]; s.dest[k] = b; s.join(a, k); const joined = s.dest[a] === b; s.bar[b] = 100; const open = s.admitted(b); s.enter(a, b, -1); return [joined, open, s.inside[b].some(i => i !== a && s.unit[i] === s.unit[a])]; };
+  assert.deepEqual(go(80), [true, true, true]); assert.deepEqual(go(20), [false, false, false]); console.log('trust ok');
 }
 const run = () => { const s = new Z.Sim(world, { seed: 5, days: 1 }); while (s.step()); return JSON.stringify(s.tally()); };
 assert.equal(run(), run(), 'same seed, same day'); console.log('deterministic');
