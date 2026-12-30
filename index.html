@@ -38,13 +38,13 @@
   </section>
   <section id="map" aria-label="2D map">
     <canvas id="cv"></canvas>
-    <div class="over"><button id="fit">Whole city</button><button id="wideb" hidden>Extend the map</button><button id="zoomin">Area in 3D</button><button id="liveb" aria-pressed="false">Show the living</button><button id="soundb" aria-pressed="false">Sound map</button><span class="tag" id="few" hidden></span></div>
+    <div class="over"><button id="fit">Whole city</button><button id="wideb" hidden>Extend the map</button><button id="zoomin">Area in 3D</button><button id="liveb" aria-pressed="false">Living people map</button><button id="soundb" aria-pressed="false">Sound map</button><span class="tag" id="few" hidden></span></div>
     <div id="wide" hidden>
       <h2>Extend the map?</h2>
       <p>It is the second day. You can add the 21 towns around Nice, up to Levens and Saint-Jean-Cap-Ferrat. A town only comes to life once someone infected gets near.</p>
       <div class="opts"><button id="widey" class="main">Extend the map</button><button id="widen">Stay in Nice</button></div>
     </div>
-    <p class="ear" id="livek" hidden><i class="lv"></i> Someone alive inside or in the street <i class="em"></i> Empty building</p>
+    <p class="ear" id="livek" hidden><span id="lkfar">Alive: few <i class="ra"></i> many</span><span id="lknear"><i></i> Someone alive <i class="em"></i> Empty building</span> <b id="lkn"></b></p>
     <p class="ear" id="ear" hidden>Quiet <i></i> Loud. Zombies go to the loudest sound</p>
     <p class="hint" id="maph">Click the map to show that place in 3D</p>
     <p class="cred">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, <a href="https://overturemaps.org">Overture Maps</a>, <a href="https://land.copernicus.eu/">EU Copernicus</a></p>
@@ -66,9 +66,7 @@
     <div class="seg" id="speeds" role="group" aria-label="Speed">
       <button data-s="1">Real time</button><button data-s="10">×10</button><button data-s="60" aria-pressed="true">×60</button><button data-s="300">×300</button><button data-s="3600">1 h/s</button><button data-s="86400">1 day/s</button>
     </div>
-    <button id="half">Skip 1 hour</button>
-    <button id="nextev">Next event</button>
-    <label class="turn" for="incub">Bitten turn after <select id="incub"><option value="0.1667">10 seconds</option><option value="0.5">30 seconds</option><option value="1" selected>1 minute</option><option value="5">5 minutes</option><option value="20">20 minutes</option><option value="60">1 hour</option><option value="180">3 hours</option><option value="360">6 hours</option><option value="720">12 hours</option><option value="1440">1 day</option><option value="4320">3 days</option></select></label>
+    <button id="virb" aria-haspopup="dialog">The virus</button>
     <button id="virus" aria-pressed="false">Give someone the virus</button>
     <button id="cmdb" class="main" aria-haspopup="dialog">Countermeasures</button>
     <span class="grow"></span>
@@ -78,6 +76,54 @@
     <button id="setb">Set up</button>
   </div>
 </footer>
+<dialog id="vird" aria-labelledby="virt">
+  <form id="vform">
+    <div class="page">
+    <h2 id="virt">The virus</h2>
+    <p>Decide what you let loose on Nice. You can come back at any time with “The virus” in the bar and change it while the city lives on.</p>
+    <h3>How they move</h3>
+    <div class="kinds" id="kmove">
+      <button type="button" class="kind" data-move="mixed" aria-pressed="false"><b>Runs, then walks</b><span>They run on their first day and walk after that.</span></button>
+      <button type="button" class="kind" data-move="walk" aria-pressed="false"><b>Walker</b><span>Never runs, always walks.</span></button>
+      <button type="button" class="kind" data-move="run" aria-pressed="false"><b>Runner</b><span>Runs for as long as it lasts.</span></button>
+      <button type="button" class="kind" data-move="decay" aria-pressed="false"><b>Decomposing</b><span>Runs, then walks slower every day, then stays on the ground and bites who comes too close.</span></button>
+    </div>
+    <div class="two">
+      <label>New zombies can run for <select id="run"><option value="0">never</option><option value="0.0416667">their first hour</option><option value="1">their first day</option><option value="7">their first week</option><option value="9999">always</option></select></label>
+      <label id="l-walkdays">Can no longer stand after <output id="o-walkdays"></output><input id="walkdays" type="range" min="1" max="60" step="1"></label>
+      <label>Chasing speed while they can run <output id="o-runspeed"></output><input id="runspeed" type="range" min="2.5" max="8" step="0.1"></label>
+      <label>Chasing speed when they can’t run <output id="o-speed"></output><input id="speed" type="range" min="0.8" max="4" step="0.1"></label>
+    </div>
+    <h3>How they die</h3>
+    <div class="kinds" id="kdie">
+      <button type="button" class="kind" data-brain="100" aria-pressed="false"><b>Any serious wound</b><span>A good blow or shot stops them, as it would a person.</span></button>
+      <button type="button" class="kind" data-brain="30" aria-pressed="false"><b>Only the brain</b><span>Hard to kill: about 1 hit in 3 destroys the brain. After any other hit they get up again.</span></button>
+    </div>
+    <div class="two">
+      <label id="l-brain">Hits that reach the brain <output id="o-brain"></output><input id="brain" type="range" min="5" max="100" step="5"></label>
+      <label>They starve without a bite after <select id="starve"><option value="0">never</option><option value="1">1 day</option><option value="3">3 days</option><option value="7">1 week</option><option value="14">2 weeks</option><option value="30">1 month</option><option value="90">3 months</option></select></label>
+      <label>They fall apart after <select id="rot"><option value="0">never</option><option value="7">1 week</option><option value="30">1 month</option><option value="90">3 months</option><option value="180">6 months</option></select></label>
+      <label>They attack each other <select id="feud"><option value="0">never</option><option value="1">sometimes, when there is nobody to hunt</option><option value="2">often, when there is nobody to hunt</option></select></label>
+      <label>How easily people kill zombies <output id="o-kill"></output><input id="kill" type="range" min="0" max="500" step="10"></label>
+    </div>
+    <h3>The bite</h3>
+    <div class="two">
+      <label>Bitten people turn after <select id="incub"><option value="0.1667">10 seconds</option><option value="0.5">30 seconds</option><option value="1" selected>1 minute</option><option value="5">5 minutes</option><option value="20">20 minutes</option><option value="60">1 hour</option><option value="180">3 hours</option><option value="360">6 hours</option><option value="720">12 hours</option><option value="1440">1 day</option><option value="4320">3 days</option></select></label>
+      <label>Bitten people who die for good, at the start <output id="o-lethal"></output><input id="lethal" type="range" min="0" max="95" step="5"></label>
+      <label>How much the virus changes from one bite to the next <output id="o-mutation"></output><input id="mutation" type="range" min="0" max="100" step="5"></label>
+    </div>
+    <h3>Senses and habits</h3>
+    <div class="two">
+      <label>Zombies’ eyes <select id="blind"><option value="1">all blind, hunt by sound alone</option><option value="2">some are blind</option><option value="3">some are blind, then all go blind</option><option value="0">all can see and hear</option></select></label>
+      <label id="l-blindp">Chance that a zombie is blind <output id="o-blindp"></output><input id="blindp" type="range" min="0" max="100" step="5"></label>
+      <label id="l-blinddays">Every zombie is blind after <output id="o-blinddays"></output><input id="blinddays" type="range" min="1" max="60" step="1"></label>
+      <label>With nothing to hunt they lie down, until someone comes close, after <select id="lie"><option value="0">never</option><option value="1">1 day</option><option value="3">3 days</option><option value="7">1 week</option><option value="30">1 month</option></select></label>
+      <label class="row"><input id="stay" type="checkbox"> People who turn in a house stay in it until there is a loud noise outside</label>
+    </div>
+    </div>
+    <div class="acts"><button type="button" id="virdef">Defaults</button><button type="button" id="vircancel">Cancel</button><button class="main" id="virgo">Next: where it starts</button></div>
+  </form>
+</dialog>
 <dialog id="cmdd" aria-labelledby="cmdt">
   <h2 id="cmdt">Countermeasures</h2>
   <p id="cmds">You decide how to fight the epidemic, or you leave it to the authorities.</p>
@@ -86,14 +132,8 @@
 </dialog>
 <dialog id="setd">
   <form id="form">
-    <h2>Set up the outbreak</h2>
-    <p>“Apply” changes the city you are watching, without starting again. Settings marked <i class="nx">next run</i> only count once you press “Start a new run”; you then choose again where the outbreak starts.</p>
-    <label>Chasing speed when they can’t run <output id="o-speed"></output><input id="speed" type="range" min="0.8" max="4" step="0.1"></label>
-    <label>Zombies’ eyes <select id="blind"><option value="1">all blind, hunt by sound alone</option><option value="2">some are blind</option><option value="3">some are blind, then all go blind</option><option value="0">all can see and hear</option></select></label>
-    <label id="l-blindp">Chance that a zombie is blind <output id="o-blindp"></output><input id="blindp" type="range" min="0" max="100" step="5"></label>
-    <label id="l-blinddays">Every zombie is blind after <output id="o-blinddays"></output><input id="blinddays" type="range" min="1" max="60" step="1"></label>
-    <label>Bitten people who die for good, at the start <output id="o-lethal"></output><input id="lethal" type="range" min="0" max="95" step="5"></label>
-    <label>How easily people kill zombies <output id="o-kill"></output><input id="kill" type="range" min="0" max="500" step="10"></label>
+    <h2>Set up the city</h2>
+    <p>“Apply” changes the city you are watching, without starting again. Settings marked <i class="nx">next run</i> only count once you press “Start a new run”; you then choose the virus again and where it starts. Everything about zombies is in “The virus”.</p>
     <label>Average fitness (cardio) <output id="o-cardio"></output><input id="cardio" type="range" min="10" max="90" step="1"></label>
     <label>Average trust in strangers <output id="o-trust"></output><input id="trust" type="range" min="0" max="100" step="1"></label>
     <label>Average bravery: from the second day the brave go out, the others stay hidden <output id="o-bravery"></output><input id="bravery" type="range" min="0" max="100" step="1"></label>
@@ -121,11 +161,6 @@
     <label class="row"><input id="alert" type="checkbox"> The authorities close the city: nobody gets in any more</label>
     <label>People simulated <i class="nx">next run</i> <select id="density"><option value="100">everyone, about 420,000</option><option value="50">1 in 2</option><option value="25">1 in 4, for phones and slower computers</option><option value="10">1 in 10</option></select></label>
     <label>Length <select id="days"><option value="1">1 day</option><option value="7">1 week</option><option value="30">1 month</option><option value="90">3 months</option><option value="365">1 year</option></select></label>
-    <label>New zombies can run for <select id="run"><option value="0">never</option><option value="0.0416667">their first hour</option><option value="1">their first day</option><option value="7">their first week</option><option value="9999">always</option></select></label>
-    <label>Chasing speed while they can run <output id="o-runspeed"></output><input id="runspeed" type="range" min="2.5" max="8" step="0.1"></label>
-    <label>Zombies with nothing to hunt lie down in the street after <select id="lie"><option value="0">never</option><option value="1">1 day</option><option value="3">3 days</option><option value="7">1 week</option><option value="30">1 month</option></select></label>
-    <label class="row"><input id="stay" type="checkbox"> People who turn in a house stay in it until there is a loud noise outside</label>
-    <label>Zombies fall apart after <select id="rot"><option value="0">never</option><option value="7">1 week</option><option value="30">1 month</option><option value="90">3 months</option><option value="180">6 months</option></select></label>
     <label>Random seed <i class="nx">next run</i> <input id="seed" type="number" min="1" max="99999"></label>
     <div class="acts"><button type="button" id="defaults">Defaults</button><button type="button" id="cancel">Cancel</button><button type="button" id="again">Start a new run</button><button class="main">Apply</button></div>
   </form>
@@ -142,7 +177,7 @@
   <p>Seven or more zombies close together are a horde: those in the middle go where one of them goes, those on the outside decide for themselves, and if one finds somebody the horde follows.</p>
   <p>The map covers Nice and 21 towns around it, from Carros and Levens to Saint-Jean-Cap-Ferrat. Only Nice is simulated and shown at first. From the second day on you can extend the map. Life in a town then starts once someone infected comes within about 500 m of its houses. The army is there first: every street into the town is blocked, so are streets about every 90 m inside it, and a soldier or more stands at each barricade.</p>
   <p>Police and soldiers have guns but only shoot after 5,000 dead (see “Set up”) or when you order it in “Countermeasures”. Before that they defend themselves by hand and rarely kill a zombie. Soldiers who guard a town always shoot. Shots are loud and draw zombies.</p>
-  <p>After about 3 days zombies with nothing to hunt lie down in the street and only get up when someone comes close. People who turn in a house stay in it unless there is a loud noise outside. A district where nobody is left alive is a dead neighbourhood; soldiers do not go in.</p>
+  <p>After about 3 days zombies with nothing to hunt lie down in the street and only get up when someone comes close. Decomposing zombies end up on the ground for good. All of this is set in “The virus”, and how often zombies starve, fight or survive a blow is a guess. People who turn in a house stay in it unless there is a loud noise outside. A district where nobody is left alive is a dead neighbourhood; soldiers do not go in.</p>
   <p>A train with zombies on board does not leave the city: it stops and blocks its line for at least 12 hours, until no zombie is near.</p>
   <p>Once 10,000 people are infected (see “Set up”) or when you order it, the army closes every road and path out of Nice: the Var bridges, the A8, the road to the Mercantour, the roads to Villefranche and all the others. Trains are then the only way out, until you stop them. The barricades on land are held by soldiers and can fall to zombies. Other soldiers come by truck, in teams of six. They build barricades on the streets around the areas where many zombies are known to be, repair them, and move them outwards as the infection spreads. They shoot zombies in reach but do not hunt. A driver who meets zombies in the road can crash; the car then lies across the road and blocks other cars.</p>
   <p>Everyone has a home: residents in the city, commuters and visitors outside it. Once enough people are bitten, the whole city hears within about 45 minutes. Most people then go home and stay there; some households pack and leave by car, by train or on foot, the bitten among them.</p>

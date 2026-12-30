@@ -275,6 +275,15 @@ if (due()) { // the news feed, and a barricade built where the viewer wants it
   assert.equal(s.build(i, q.x + 3, q.y + 3), true); assert(s.post[i].site === q || Math.hypot(s.post[i].x - q.x, s.post[i].y - q.y) < 10); while (s.t < 14000 && !s.post[i]?.done) s.step(); const b = s.walls.find(b => Math.hypot(b.x - q.x, b.y - q.y) < 10); assert(b && b.done, 'stands where it was asked'); assert(s.posts.some(p => p.who === 'Neighbours' && Math.hypot(p.x - b.x, p.y - b.y) < 1), 'the neighbours say so'); assert.equal(s.build(i, q.x, q.y), 'stands');
   s.order('curfew-on'); s.order('alarm'); s.order('close'); while (s.t < 24000) s.step(); const T = s.posts.map(p => p.who + ': ' + p.text).join('\n'); for (const r of [/City hall: Curfew/, /Army: .*every road/i, /City hall: Update/, /City hall: What we know/]) assert(r.test(T), r + T.slice(0, 900)); assert(!/patient zero/i.test(T)); console.log('news ok', s.posts.length, 'posts');
 }
+if (due()) { // the virus page: decomposing, brain only, starving, fighting each other
+  const s = new Sim(world, { seed: 6, density: 5, lethal: 0, kill: 0, lie: 0, police: 0 }); while (s.t < 18000) s.step(); const zed = () => { const l = []; for (let i = 0; i < s.N; i++) if (s.state[i] === Z.ZOMBIE) l.push(i); return l; }, l = zed(); assert(l.length > 150, 'an outbreak: ' + l.length); const snap = structuredClone(s.save()), back = () => { assert(s.load(structuredClone(snap))); };
+  s.o.walkDays = .01; const out = l.filter(i => s.loc[i] === Z.STREET && s.fallen(i)); for (let k = 0; k < 40; k++) s.settleDown(); assert(out.length && out.every(i => s.loc[i] === Z.GROUND), 'too far gone: all on the ground'); const h = s.street.find(i => s.state[i] === 0 && s.kind[i] === 0), z = out[0]; assert(s.chaseSpeed(z) <= 4);
+  s.leave(h); s.goOut(h, s.node[z], s.x[z], s.y[z]); s.asleep[h] = 0; for (let k = 0; k < 4000 && s.state[h] === 0; k++) { if (s.loc[h] !== Z.STREET) s.goOut(h, s.node[z], s.x[z], s.y[z]); s.x[h] = s.x[z]; s.y[h] = s.y[z]; s.t += 5; s.tread(h, 60); } assert.equal(s.state[h], 1, 'still bites who comes close'); assert.equal(s.loc[z], Z.GROUND, 'without getting up');
+  back(); s.o.brain = 30; let dead = 0; for (const i of zed().slice(0, 150)) dead += s.strike(i); assert(dead > 25 && dead < 70, 'one hit in three: ' + dead);
+  back(); const n0 = s.count[2]; s.wither(); assert.equal(s.count[2], n0, 'off by default'); s.o.starve = .001; s.t += 3600; s.wither(); assert.equal(s.count[2], 0, 'all starve'); assert.equal(s.wasted, n0); 
+  back(); s.o.feud = 2; const n1 = s.count[2]; for (let k = 0; k < 240; k++) s.brawl(1); assert(s.count[2] < n1 && s.count[2] > 0 && s.feuds === n1 - s.count[2], 'they fight: ' + s.feuds); audit(s);
+  const f = new Sim(world, { seed: 6, density: 5, runDays: 1, walkDays: 1.2, brain: 30, starve: 1, feud: 2, lethal: 0 }); while (f.t < 60000) f.step(); audit(f); console.log('virus ok', dead, 'of 150 hits in the brain,', s.feuds, 'killed by another');
+}
 }
 if (part !== 'rules') {
 const run = () => { const s = new Sim(world, { seed: 5, days: .3 }); while (s.step()); return JSON.stringify(s.tally()); };

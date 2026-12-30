@@ -147,6 +147,7 @@ Object.assign(Z.Sim.prototype, {
 
   /* ---------------- zombies that lie down, zombies that stay indoors ---------------- */
   settleDown() {                      // every ten minutes: old zombies with nothing to hunt lie down in the street
+    if (this.o.walkDays) for (const i of this.street.slice()) if (this.state[i] === ZOMBIE && this.fallen(i) && this.r() < .5) this.lay(i);
     if (!this.o.lie) return; for (const i of this.street.slice()) if (this.state[i] === ZOMBIE && this.t - this.born[i] > this.o.lie * DAY * (.6 + .8 * this.fate[i]) && this.t - this.stim[i] > 3600 && this.mode[i] !== Z.CHASE && this.r() < .15) this.lay(i);
   },
   lay(i) { const c = this.cell(this.x[i], this.y[i]), l = this.lying.get(c); this.leave(i); this.loc[i] = GROUND; this.px[i] = this.x[i]; this.py[i] = this.y[i]; l ? l.push(i) : this.lying.set(c, [i]); this.lyAt[c] = 1; this.lyN++; this.lyV++; this.note(i, 'Lies down and does not move any more'); },
@@ -155,9 +156,28 @@ Object.assign(Z.Sim.prototype, {
     const c = this.cell(this.x[h], this.y[h]); if (!this.lyAt[c] || this.state[h] > BITTEN) return; const armed = this.gun(h);
     for (const z of this.lying.get(c).slice(0, 12)) {
       if (this.fine[h] ? (this.x[z] - this.x[h]) ** 2 + (this.y[z] - this.y[h]) ** 2 > 64 : !this.over(.03, s)) continue;
-      if (armed && this.r() < .7) { this.shot(h, z); this.destroy(z); continue; }
+      if (armed && this.r() < .7) { this.shot(h, z); this.strike(z); continue; }
+      if (this.fallen(z)) {                                                       // cannot get up, but still bites who steps next to it
+        if (this.wait[z] > this.t || (this.fine[h] ? (this.x[z] - this.x[h]) ** 2 + (this.y[z] - this.y[h]) ** 2 > 2.3 || this.r() > .3 : this.r() > (this.aware[h] ? .1 : .2))) continue;
+        if (!this.attack(z, h, false) && this.state[h] <= Z.BITTEN && this.loc[h] === STREET && this.kind[h] < 3) { this.aware[h] = 1; this.plan[h] = null; this.act2(h); } return true;
+      }
       const n = this.node[z], x = this.x[z], y = this.y[z]; this.goOut(z, n, x, y); this.mode[z] = WANDER; this.target[z] = -1; this.wait[z] = this.t + 2; this.stim[z] = this.t; this.note(z, 'Gets up: someone is near');
     }
+  },
+  wither() {                          // every hour: zombies that fall apart, and those that have not bitten anybody for too long
+    const { rot, starve } = this.o; if ((!rot && !starve) || !this.count[ZOMBIE]) return;
+    for (let i = 0; i < this.N; i++) if (this.state[i] === ZOMBIE) {
+      if (rot && this.t - this.born[i] > rot * DAY * (.75 + this.speed[i] * .19)) { this.rotted++; this.destroy(i, 'Falls apart'); }
+      else if (starve && this.t - Math.max(this.fed[i], this.born[i]) > starve * DAY * (.8 + .4 * this.fate[i])) { this.wasted++; this.once('zstarve', 'mark', 'First zombie starves', this.x[i], this.y[i]); this.destroy(i, 'Starves, with nobody left to bite'); }
+    }
+  },
+  brawl(min) {                        // zombies with nobody to hunt turn on each other
+    const p = m => 1 - Math.pow(1 - (this.o.feud > 1 ? .008 : .0007), m), one = p(min), last = new Map(), up = (a, b) => {
+      const [w, l] = this.r() < .5 ? [a, b] : [b, a]; this.emit(this.x[l], this.y[l], 35, 20); this.fed[w] = this.t; if (!this.strike(l)) return w;
+      this.feuds++; this.once('feud', 'mark', 'Zombies attack each other', this.x[l], this.y[l]); this.note(w, 'Tears another zombie apart'); return w; };
+    for (const i of this.street.slice()) if (this.state[i] === ZOMBIE && this.mode[i] === WANDER) { const c = this.cell(this.x[i], this.y[i]), o = last.get(c); last.set(c, o !== undefined && this.r() < one && (!this.fine[i] || (this.x[i] - this.x[o]) ** 2 + (this.y[i] - this.y[o]) ** 2 < 25) ? up(i, o) : i); }
+    if (!this.zInAll || this.t % 600) return; const ten = p(Math.max(10, min));
+    for (const b of this.zoneB) if (this.zIn[b] > 1 && !this.hIn[b]) { let o = -1; for (const i of this.inside[b].slice()) if (this.state[i] === ZOMBIE) o = o >= 0 && this.r() < ten ? up(i, o) : i; }
   },
   callOut(x, y, r) {                  // a loud noise in the street: zombies in the houses around come out
     if (!this.zInAll || !this.o.stay) return; const w = this.w, k = Math.floor((y - w.y0) / 96) * 1000 + Math.floor((x - w.x0) / 96); if (this.t - (this.heardAt.get(k) ?? -1e9) < 60) return; this.heardAt.set(k, this.t);
@@ -246,9 +266,9 @@ Object.assign(Z.Sim.prototype, {
     this.finish(); const o = { rng: this.r.get(), o0: this.o0 }; for (const k of Object.keys(this)) if (!SKIP.has(k) && typeof this[k] !== 'function') o[k] = this[k]; o.varShut = this.w.varShut; return o;
   },
   load(o) {
-    if (o.N !== this.N || o.homes !== this.homes) return false; const w = this.w; for (const k in o) if (!['rng', 'o0', 'varShut'].includes(k)) this[k] = o[k]; this.r.set(o.rng); w.shutVar(!!o.varShut); this.focus = null; this.job1 = null; this.exitT = null; this.gw = 0;
+    if (o.N !== this.N || o.homes !== this.homes) return false; const w = this.w, all = this.o; for (const k in o) if (!['rng', 'o0', 'varShut'].includes(k)) this[k] = o[k]; this.o = { ...all, ...o.o }; this.r.set(o.rng); w.shutVar(!!o.varShut); this.focus = null; this.job1 = null; this.exitT = null; this.gw = 0;
     const key = s => s.from + ',' + s.to, at = new Map(w.sites.map(s => [key(s), s])); for (const b of this.walls) { const s = at.get(key(b.site)); if (s && Math.abs(s.x - b.x) + Math.abs(s.y - b.y) < .1) b.site = s; }
-    for (const i of this.street) this.fine[i] = 0; this.close = []; this.cz = undefined; this.near = null; this.swept = false; return true;
+    for (const i of this.street) this.fine[i] = 0; this.close = []; this.cz = this.linked = undefined; this.near = null; this.swept = false; return true;
   },
 });
 const PLACES = [['Masséna', 0, 0], ['Garibaldi', 777, 463], ['Gambetta', -1183, 700], ['the old town', 400, -130], ['Libération', -612, 1323], ['the port', 1200, 60], ['the Gare Thiers', -600, 800], ['Riquier', 1600, 930], ['Cimiez', 420, 1950], ['Magnan', -2037, -602], ['Saint-Roch', 1818, 1700], ['Fabron', -2900, -1000], ['L’Ariane', 2627, 4450], ['Pasteur', 1080, 2850], ['the airport', -4850, -3500], ['Carras', -3250, -1900], ['Caucade', -4500, -1700], ['La Madeleine', -3000, 1700], ['Mont Boron', 2350, -300], ['Saint-Sylvestre', -1714, 3050], ['Saint-Isidore', -6100, 1500], ['Las Planas', -1757, 3700], ['Gairaut', -860, 4400], ['Rimiez', 500, 4500], ['Bellet', -4600, 5300], ['Bon Voyage', 1650, 3750]];

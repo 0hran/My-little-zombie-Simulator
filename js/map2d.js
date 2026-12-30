@@ -67,12 +67,21 @@ class Map2D {
     for (const [p, w, q, from] of this.over) if (k / pr >= from) { const l = Math.max(w, pr / k); g.strokeStyle = '#1c1422'; g.lineWidth = l + 2.4 * pr / k; g.stroke(p); g.strokeStyle = q; g.lineWidth = l; g.stroke(p); } g.lineCap = 'round';      // bridges, over what they cross
     g.strokeStyle = '#bcaebb'; g.lineWidth = 1.2 * pr / k; g.setLineDash([6 * pr / k, 5 * pr / k]); g.stroke(this.edge); g.setLineDash([]);
   }
-  vacant(bare, at, now, pr) {         // buildings with nobody inside, in grey over the painted city; done again every few seconds
+  vacant(bare, at, now, pr, sim) {         // buildings with nobody inside, in grey over the painted city; done again every few seconds
     const c = this.grey, g = c.getContext('2d'), { k, tx, ty, W, H } = at, B = this.d.buildings; if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } this.at1 = { ...at, of: bare, when: now, living: !!this.living };
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); g.setTransform(k, 0, 0, -k, tx, ty); g.fillStyle = '#5f5e62'; const x0 = -tx / k - 80, x1 = (W - tx) / k + 80, y1 = ty / k + 80, y0 = (ty - H) / k - 80; g.beginPath(); let n = 0;
     for (let i = 0; i < B.length; i++) { const b = B[i]; if (bare[i] !== 1 || b.x < x0 || b.x > x1 || b.y < y0 || b.y > y1) continue; for (const r of b.p) { g.moveTo(r[0], r[1]); for (let j = 2; j < r.length; j += 2) g.lineTo(r[j], r[j + 1]); g.closePath(); } if (++n % 400 === 0) { g.fill('evenodd'); g.beginPath(); } } g.fill('evenodd');
-    if (!this.living) return; g.fillStyle = 'rgba(12,9,16,.5)'; g.fillRect(x0, y0, x1 - x0, y1 - y0); g.fillStyle = '#58b4ff'; const m = 1.5 * pr / k; g.beginPath(); n = 0;      // the option "Show the living": the rest dark, houses with someone alive bright
-    for (let i = 0; i < B.length; i++) { const b = B[i]; if (bare[i] !== 2 || b.x < x0 || b.x > x1 || b.y < y0 || b.y > y1) continue; if (k / pr < .15) g.rect(b.x - Math.max(m, 7) / 2, b.y - Math.max(m, 7) / 2, Math.max(m, 7), Math.max(m, 7)); else for (const r of b.p) { g.moveTo(r[0], r[1]); for (let j = 2; j < r.length; j += 2) g.lineTo(r[j], r[j + 1]); g.closePath(); } if (++n % 400 === 0) { g.fill('evenodd'); g.beginPath(); } } g.fill('evenodd');
+    if (!this.living) return; g.fillStyle = 'rgba(12,9,16,.5)'; g.fillRect(x0, y0, x1 - x0, y1 - y0); g.fillStyle = '#58b4ff'; g.beginPath(); n = 0;      // the living people map: the rest dark, houses with someone alive bright; from far, how many there are
+    const $ = id => document.getElementById(id), far = k / pr < .15; $('lkn').textContent = `${this.alive(sim).toLocaleString('en')} alive in ${this.region ? 'the region' : 'Nice'}`; $('lkfar').hidden = !far; $('lknear').hidden = far;
+    if (far) { const w = this.w, s = 96, c = this.crowd; g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingEnabled = k * s < 12 * pr; g.drawImage(c, tx + w.x0 * k, ty - (w.y0 + c.height * s) * k, c.width * s * k, c.height * s * k); return; }
+    for (let i = 0; i < B.length; i++) { const b = B[i]; if (bare[i] !== 2 || b.x < x0 || b.x > x1 || b.y < y0 || b.y > y1) continue; for (const r of b.p) { g.moveTo(r[0], r[1]); for (let j = 2; j < r.length; j += 2) g.lineTo(r[j], r[j + 1]); g.closePath(); } if (++n % 400 === 0) { g.fill('evenodd'); g.beginPath(); } } g.fill('evenodd');
+  }
+  alive(sim) {                        // counts everyone alive in the city and paints them, one pixel per square of 96 m, always on the same scale
+    const w = this.w, nx = Math.ceil(w.NX / 4), ny = Math.ceil(w.NY / 4), V = new Float32Array(nx * ny), { x, y, state, loc } = sim, full = 100 / sim.o.density; let n = 0; if (this.folkOf !== sim) { this.folkOf = sim; this.folkT = Uint8Array.from({ length: sim.people }, (_, i) => sim.home[i] >= 0 ? w.town[this.d.buildings[sim.home[i]].d[0]] : 0); } const T = this.folkT;
+    for (let i = 0; i < sim.people; i++) if (state[i] <= 1 && loc[i] !== 2 && (this.region || !T[i])) { n++; const a = (x[i] - w.x0) / 96 | 0, b = (y[i] - w.y0) / 96 | 0; if (a >= 0 && b >= 0 && a < nx && b < ny) V[b * nx + a]++; }
+    const c = this.crowd || (this.crowd = document.createElement('canvas')), q = c.getContext('2d'); c.width = nx; c.height = ny; const I = q.createImageData(nx, ny), P = new Uint32Array(I.data.buffer), R = [[20, 48, 74], [47, 127, 196], [217, 240, 255]];
+    for (let b = 0; b < ny; b++) for (let a = 0; a < nx; a++) { const v = V[b * nx + a] * full; if (!v) continue; const s = Math.min(1.999, 2 * Math.log(1 + v) / Math.log(601)), k = s | 0, f = s - k, m = j => Math.round(R[k][j] + (R[k + 1][j] - R[k][j]) * f); P[(ny - 1 - b) * nx + a] = (235 << 24 | m(2) << 16 | m(1) << 8 | m(0)) >>> 0; }
+    q.putImageData(I, 0, 0); return n;
   }
   linkPath(l) { let p = this.jam[l]; if (!p) { p = this.jam[l] = new Path2D(); const w = this.w; w.links[l].nodes.forEach((v, i) => i ? p.lineTo(w.nx[v], w.ny[v]) : p.moveTo(w.nx[v], w.ny[v])); } return p; }
   render(sim, ill, selected, view, alpha, slide) {
@@ -85,7 +94,7 @@ class Map2D {
     const k = this.k * pr, tx = W / 2 - this.cx * k, ty = H / 2 + this.cy * k, a0 = this.at0, same = a0 && a0.k === k && a0.tx === tx && a0.ty === ty && a0.W === W && a0.H === H;
     if (!same && (!a0 || a0.W !== W || a0.H !== H || !this.user || now - this.touched > 140)) this.paint(W, H, k, tx, ty, pr);
     const b0 = this.at0, f = k / b0.k; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#120d16'; g.fillRect(0, 0, W, H); g.drawImage(this.base, tx - b0.tx * f, ty - b0.ty * f, W * f, H * f);
-    if (sim.bare) { const q = this.at1; if (!q || q.k !== b0.k || q.tx !== b0.tx || q.ty !== b0.ty || q.W !== b0.W || q.H !== b0.H || q.living !== !!this.living || (q.of !== sim.bare && now - q.when > 3000)) this.vacant(sim.bare, b0, now, pr); g.drawImage(this.grey, tx - b0.tx * f, ty - b0.ty * f, W * f, H * f); }
+    if (sim.bare) { const q = this.at1; if (!q || q.k !== b0.k || q.tx !== b0.tx || q.ty !== b0.ty || q.W !== b0.W || q.H !== b0.H || q.living !== !!this.living || (q.of !== sim.bare && now - q.when > 3000)) this.vacant(sim.bare, b0, now, pr, sim); g.drawImage(this.grey, tx - b0.tx * f, ty - b0.ty * f, W * f, H * f); }
     const vx0 = -tx / k, vx1 = (W - tx) / k, vy1 = ty / k, vy0 = (ty - H) / k, seen = (x, y, m) => x > vx0 - m && x < vx1 + m && y > vy0 - m && y < vy1 + m;
     g.setTransform(k, 0, 0, -k, tx, ty);
     for (let i = 0; i < B.length; i++) {                                  // buildings with infected people, and barricaded doors
@@ -171,7 +180,7 @@ class Map2D {
     const city = this.k < .2, s = Math.max((city ? 1.3 : 2.1) * pr, k * 1.5), cls = this.cls && this.cls.length >= S.length ? this.cls : (this.cls = new Uint8Array(S.length * 2 + 64));
     for (let q = 0; q < S.length; q++) { const i = S[q], t = sim.state[i]; cls[q] = t === 2 ? 2 : t === 1 ? 3 : sim.kind[i] >= 3 ? sim.kind[i] + 1 : sim.aware[i] ? 1 : 0; }
     [[0xffffc08c, 1], [0xffffffff, city ? .9 : 1.2], [0xff4ae68a, city ? 1.5 : 1.2], [0xffb46cff, city ? 2 : 1.5], [0xff3c9aff, 1.8], [0xffff96b4, 1.8]].forEach(([col, m], n) => {
-      const d = Math.max(1, Math.round(s * m * (this.living ? n === 2 ? .7 : 1.9 : 1))), h = d >> 1; if (this.living && n !== 2) col = n === 3 ? 0xffb46cff : 0xffffb458;      // "Show the living": they stand out, zombies step back
+      const d = Math.max(1, Math.round(s * m * (this.living ? n === 2 ? .7 : 1.9 : 1))), h = d >> 1; if (this.living && n !== 2) col = n === 3 ? 0xffb46cff : 0xffffb458;      // the living people map: they stand out, zombies step back
       for (let q = 0; q < S.length; q++) {
         if (cls[q] !== n) continue; const i = S[q], a = sim.fine[i] ? alpha : slide, x = (tx + (sim.px[i] + (sim.x[i] - sim.px[i]) * a) * k | 0) - h, y = (ty - (sim.py[i] + (sim.y[i] - sim.py[i]) * a) * k | 0) - h;
         if (x < 0 || y < 0 || x + d > W || y + d > H) continue;

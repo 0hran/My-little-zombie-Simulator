@@ -39,8 +39,9 @@ What is skipped to save time: roads where no car can move, zombies more than abo
 
 Nothing is scripted after the first person gets the virus. The outcome comes from the rules, so some seeds end when patient zero is killed at once.
 
-- **Giving the virus:** at any moment you can give it to someone, from the main bar or from their card.
-- **Turning time** is set on the main bar, from 10 seconds to 12 hours, and applies to every new bite, even mid-run.
+- **Giving the virus:** at any moment you can give it to someone, from the bar or from their card.
+- **The virus page** opens before the outbreak and holds every setting about zombies; "The virus" in the bar opens it again and changes the run without starting over. How they move: run on the first day then walk (default), walker, runner, or decomposing (runs, walks slower every day, then stays on the ground and bites who comes too close). How they die: any serious wound, or only when the brain is destroyed (about 1 hit in 3). They can also starve, fall apart, or attack each other when there is nobody to hunt. All these rates are guesses, and all three are off by default.
+- **Turning time** is set there too, from 10 seconds to 3 days, and applies to every new bite, even mid-run.
 - **Sight:** people see 130° ahead, up to 45 m by day and 16 m at night, unless a wall blocks the view, and notice anything within 5 m. Zombies that can see have 25 m by day and 9 m at night.
 - **Blind zombies:** by default every zombie is blind and hunts by sound alone. The other settings are: some are blind, some are blind and the rest go blind after a number of days, or all can see.
 - **Noise:** walking is heard at about 10 m, running at 28 m, building a barricade at 45 m, a bite indoors at 45 m, a car at 80 m, a scream in the street at 110 m, a gunshot at 130 m, a busy road or a jam with horns at up to 140 m and a crash at 150 m (for two minutes). A loud road covers quieter sounds near it. "Sound map" shows the loudness everywhere. A building is louder the more people are awake in it (6 × the square root of their number, in metres). Zombies walk to the loudest sound, and try the doors of loud buildings more often.
@@ -82,7 +83,7 @@ Nothing is scripted after the first person gets the virus. The outcome comes fro
 - **Barricade on request:** when you ask a person to block a street, you choose the street on the map or in 3D.
 - **News feed:** short messages about measures, the outbreak, what people know, curfew and barricades. The accounts are invented.
 - **The towns around:** 21 towns up to Levens, Carros, Saint-Laurent-du-Var and Saint-Jean-Cap-Ferrat are on the map. Only Nice is shown and simulated until you extend the map, which is offered from the second day. A town then comes to life once someone infected gets near: its streets are already blocked and soldiers (2 % of its people, a guess) man them.
-- **Empty buildings** are grey, on the map and in 3D. "Show the living" highlights people and the buildings with someone alive inside.
+- **Empty buildings** are grey, on the map and in 3D. The "Living people map" shows from far how many people are alive in each square of 96 m, and closer up the people and the buildings with someone alive inside.
 - **Saving:** the run is kept in the browser every few minutes and comes back, paused, when the page is opened again. Most settings change without starting over; those marked "next run" do not.
 - **Police** go in 15 minutes after the alarm and hunt zombies. When there are more than three zombies per officer (adjustable), they stop hunting, go to the areas with most safe people indoors, and block and man the streets around them.
 - **Manned barricades** are repaired, and the people behind them kill zombies across them. They can be bitten across it only while zombies outnumber them there.

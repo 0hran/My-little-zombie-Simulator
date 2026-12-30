@@ -36,7 +36,7 @@ class Host {
   begin(m, old) {
     if (this.w.stage.x || this.w.stage.y !== 40) this.w.setStage(0, 40);
     const s = this.s = new Z.Sim(this.w, m.opts); const resumed = !!old && s.load(old),  nB = this.w.d.buildings.length;
-    this.run = m.run; this.acc = 0; this.sent = 0; this.told = 0; this.evBase = -1; this.nh = this.ne = this.np = 0; this.lastT = -1; this.carsAt = -1e9; this.coarse = -1; this.noise = this.wreck = this.army = this.lyV = undefined; this.keptT = resumed ? s.t : -1; this.keptAt = now();
+    this.run = m.run; this.acc = 0; this.sent = 0; this.told = 0; this.nh = this.ne = this.np = 0; this.lastT = -1; this.carsAt = -1e9; this.coarse = -1; this.noise = this.wreck = this.army = this.lyV = undefined; this.keptT = resumed ? s.t : -1; this.keptAt = now();
     this.lived = null; this.live = new Float32Array(nB); this.ill = new Float32Array(nB);
     this.post({ k: 'ready', run: this.run, st: { resumed, N: s.N, people: s.people, residents: s.residents, end: s.end, o: s.o, name: s.name, kind: s.kind.slice(), home: s.home.slice(), homeUnit: s.homeUnit.slice(), shelfMax: s.shelfMax.slice(), larders: s.larders, caps: s.caps, jamGap: s.jamGap,
       stations: s.stations.map(q => ({ name: q.name, x: q.x, y: q.y, main: q.main })) } }, []);
@@ -58,13 +58,13 @@ class Host {
   }
   /* ---- time ---- */
   step(m) {
-    const s = this.s, far = !this.local && (m.jump || m.jumpEvent), end = now() + (far ? 300 : !this.local ? 40 : m.jump || m.jumpEvent ? 30 : m.speed > 300 ? 24 : 13), due = () => now() > end || (!far && now() - this.sent > 120);      // due: time to show something. When time jumps, few pictures and much work: the page may be slow to draw
-    let busy = false, hit = false;
-    if (m.jump || m.jumpEvent) {
-      s.focus = null; if (!m.jumpEvent) this.evBase = -1; else if (this.evBase < 0) this.evBase = s.events.length;
-      while (m.jumpEvent || s.t < m.jump) {
+    const s = this.s, far = !this.local && m.jump, end = now() + (far ? 300 : !this.local ? 40 : m.jump ? 30 : m.speed > 300 ? 24 : 13), due = () => now() > end || (!far && now() - this.sent > 120);      // due: time to show something. When time jumps, few pictures and much work: the page may be slow to draw
+    let busy = false;
+    if (m.jump) {
+      s.focus = null;
+      while (s.t < m.jump) {
         const q = s.partly(end); if (q === undefined) { busy = true; break; } if (!q) break;
-        if (m.jumpEvent && s.events.length > this.evBase) { hit = true; this.evBase = -1; break; } if (due()) break;
+        if (due()) break;
       }
       this.acc = 0;
     } else if (m.play) {
@@ -75,10 +75,10 @@ class Host {
       }
       this.acc = Math.max(0, Math.min(this.acc, s.coarseDt));      // too much for this computer: let time slip
     }
-    const still = hit || !m.play && !!m.jump && s.t >= m.jump;      // time stops here: the page needs everything, nothing more will come
+    const still = !m.play && !!m.jump && s.t >= m.jump;      // time stops here: the page needs everything, nothing more will come
     if (busy) this.post({ k: 'step', run: this.run, busy }, []);     // in the middle of a step: the page goes on with what it has
-    else if (now() - this.keptAt > 150000 && !s.job1) { this.reply({ k: 'step', hit, more: false }, still); this.keep(); }
-    else this.reply({ k: 'step', hit, more: m.play && this.acc >= (s.focus ? 1 : s.coarseDt) }, still);
+    else if (now() - this.keptAt > 150000 && !s.job1) { this.reply({ k: 'step', more: false }, still); this.keep(); }
+    else this.reply({ k: 'step', more: m.play && this.acc >= (s.focus ? 1 : s.coarseDt) }, still);
   }
   /* ---- what the page gets ---- */
   take(A, n, round) {                 // an array to send away; the page sends them back to be used again
@@ -148,7 +148,7 @@ class Host {
   stance(i) { const s = this.s; if (s.choice[i] === 7) return 'Everyone knows about the bite and keeps away'; if (s.choice[i] === 8) return 'Acts friendly so nobody notices the bite'; const v = s.open(i); return v === 0 ? 'Distrustful: keeps away from others and does not cooperate' : v === 1 ? 'Trusting: joins others, helps and opens the door' : 'Wary: sometimes cooperates'; }
   doing(i) {
     const sim = this.s;
-    if (sim.state[i] === Z.ZOMBIE) return (sim.t - sim.born[i] < sim.o.runDays * Z.DAY ? 'Can run' : 'Slow') + (sim.isBlind(i) ? ', blind' : ', can see');
+    if (sim.state[i] === Z.ZOMBIE) return (sim.fallen(i) ? 'Cannot stand any more' : sim.t - sim.born[i] < sim.o.runDays * Z.DAY ? 'Can run' : 'Slow') + (sim.isBlind(i) ? ', blind' : ', can see');
     if (sim.asleep[i]) return 'Asleep';
     if (sim.kind[i] === 4) return sim.loc[i] === Z.AWAY ? (sim.teams ? 'In an army truck' : 'Not called yet') : sim.posted(i) ? (sim.post[i].ring ? 'Holding a road out of the city' : 'Building or holding a barricade') : 'On the way to a barricade';
     if (sim.kind[i] === 3) return sim.loc[i] === Z.AWAY ? 'Not called yet' : sim.defend && sim.post[i] ? (sim.posted(i) ? 'Holding a barricade' : 'On the way to a barricade') : 'Hunting zombies';
