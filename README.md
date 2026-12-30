@@ -1,7 +1,7 @@
 # My little zombie simulator
 
 A zombie outbreak in the whole city of Nice, over up to a year, on real streets and buildings.
-A 2D map shows the city; a 3D street view shows one square kilometre of it. Click the map (or use "Switch to…") to move the 3D view, for example from Masséna to Garibaldi or Gambetta. It starts around Place Masséna.
+A 2D map shows the city; a 3D street view shows one square kilometre of it. Click the map (or use "Switch to…") to move the 3D view, for example from Masséna to Garibaldi or Gambetta. Before it starts you choose where: Place Masséna, the train station, the airport, or one person you pick.
 
 ## Run it
 
@@ -16,6 +16,8 @@ There is no build step. Opening `index.html` directly from disk does not work, b
 - **Estimated:** flats per building. OpenStreetMap has no list of flats, so they come from footprint × floors ÷ 62 m². Of about 267,000 flats, 110,000 are in buildings tagged as housing; the rest are in untagged buildings that look like housing. With 72% of them lived in, that gives about 373,000 residents, slightly more than the real city has.
 - **Typical values, not counts:** lanes, road capacity and speed by type of road, car ownership, trains per hour and places per train.
 - **Invented:** people, their routines and choices, and all infection rates.
+
+- **Bridges and tunnels:** which roads and tracks are bridges or tunnels, and which passes over which, comes from the map. Heights do not: each level is assumed to be 6 m, with ramps. A few crossings, mostly where ramps run side by side, still sit too close.
 
 The ground is flat, so the hills are missing. Buses and trams are not drawn. The airport and the port are not ways out.
 
@@ -32,21 +34,23 @@ Speed: at 1 in 20, a day with survivors takes about 4 seconds in Node; at 1 in 4
 
 ## Rules
 
-Nothing is scripted after patient zero turns at about 08:24. The outcome comes from the rules, so some seeds end when patient zero is killed at once.
+Nothing is scripted after the first person gets the virus. The outcome comes from the rules, so some seeds end when patient zero is killed at once.
 
+- **Giving the virus:** at any moment you can give it to someone, from the main bar or from their card.
 - **Turning time** is set on the main bar, from 10 seconds to 12 hours, and applies to every new bite, even mid-run.
 - **Sight:** people see 130° ahead, up to 45 m by day and 16 m at night, unless a wall blocks the view, and notice anything within 5 m. Zombies that can see have 25 m by day and 9 m at night.
 - **Blind zombies:** by default every zombie is blind and hunts by sound alone. The other settings are: some are blind, some are blind and the rest go blind after a number of days, or all can see.
 - **Noise:** walking is heard at about 10 m, running at 28 m, building a barricade at 45 m, a bite indoors at 45 m, a scream in the street at 110 m, a gunshot at 130 m. A building is louder the more people are awake in it (6 × the square root of their number, in metres). Zombies walk to the loudest sound, and try the doors of loud buildings more often.
 - **Light:** people awake at night light their windows; those who hide or barricade switch them off. Only zombies that can see are drawn to light.
 - **What people know:** first only that some people are violent. Then, in any order the evidence allows, that the bitten become zombies (which costs 15 points of trust), that zombies hunt by sound (they then keep quiet and sneak), and that crowded buildings attract them (they then prefer small groups). They learn by seeing it, or from family and people they trust.
-- **Street barricades:** someone who feels that there are many zombies on one side of a street and few on the other can block it from wall to wall. Neighbours who trust them help. Zombies batter it down; people can climb over in about eight seconds.
+- **Street barricades:** someone who feels that there are many zombies on one side of a street and few on the other can block it from wall to wall. Neighbours who trust them help. One person needs about 15 minutes. One zombie batters it down in about 8 minutes, ten in under one; people can climb over in about eight seconds; cars cannot cross.
 - **Running:** zombies chase at 4 m/s during their first day, then at 2.5 m/s. People sprint at roughly 2 to 3.5 m/s and tire. How long and how fast zombies run is in "Set up".
 - **Knowing:** a person either knows about zombies or does not. Those who don't know go closer to look, staying about 10 m away, until they understand. Those who know run (92% by default, less for fighters).
 - **Homes:** every resident and hotel guest has a home in the city; commuters and visitors live outside it. Hiding at home is by far the most common reaction.
 - **Alarm:** after a set number of bites (300 by default) the whole city hears within about 45 minutes. A share of households (20% by default) then decides to leave; most others go home and stay there. People from outside try to get out.
 - **Leaving:** people pack, collect the family and go by car, by train or on foot. The bitten do the same, and some get out.
 - **Cars:** each stretch of road holds a limited number of cars and lets a limited number through, so queues grow and spread backwards. Drivers avoid jams they know of, updated every five minutes. After half an hour without moving some walk on, and the car left behind narrows the road. Zombies break into cars that are stuck.
+- **Crashes:** a car driving among zombies can crash. Its occupants get out and the car stays across the road, blocking other cars (both ways on a narrow road). Drivers behind turn round, take another road or walk.
 - **Trains** leave the real stations with a fixed number of free places. Crowds on the platform are loud. Trains stop calling when zombies reach the station.
 - **Food:** homes start with a few days of food. When it runs out people go to a shop, bargain, steal or scavenge, or hold out. Lorries restock shops only when no zombie is near. Tap water is assumed to keep running.
 - **Energy, cardio, trust:** energy falls when awake and recovers asleep; cardio sets sprint speed and length; trust (0–100) decides how people who know treat each other, and drops after thefts or when a companion turns.
@@ -54,8 +58,12 @@ Nothing is scripted after patient zero turns at about 08:24. The outcome comes f
 - **Killing:** a grabbed person normally kills the zombie about 6% of the time when rested, a fighter about 16%. The slider multiplies this, from never to ×5. Police are not affected.
 - **Tracking:** tracked people have a name tag, a card and a diary, on or off screen. "Follow with camera" keeps the 3D view on one person; drag to change the angle.
 - **Choices:** a person who sees a zombie, is warned, or shares a building with a zombie chooses to hide at home, hide nearby, barricade, block a street, flee the city, fight or warn others. Bitten people either hide the bite and look for company, or reveal it and hide alone, and trusting people reveal it more often. Nobody can tell a hidden bite; a revealed one gets no door opened and others keep away. Zombies attack bitten people too, and a second bite halves the time left before turning. Patient zero does not know what the bite means and lives a normal day until turning. "Set up" changes how common each choice is. Click a person to choose for them.
-- **Barricades** build up on street doors, keep most strangers out, and are worn down by zombies.
-- **Authorities** (police, and nobody gets in any more) are optional and off by default.
+- **Door barricades:** furniture pushed against the street door, about 25 minutes for one person, faster with up to six. They keep most strangers out. One zombie needs about 3½ minutes to break a full one.
+- **Day one:** people who know go home and stay there. Nobody chooses to fight, block a street or join the militia before 06:00 on the second day; police can still put up barricades.
+- **Bravery** (0–100): from the second day, brave people go out to fight, or join the militia and man barricades near home. The others stay hidden. The average is in "Set up".
+- **Police** go in 15 minutes after the alarm and hunt zombies. When there are more than three zombies per officer (adjustable), they stop hunting, go to the areas with most safe people indoors, and block and man the streets around them.
+- **Manned barricades** are repaired, and the people behind them kill zombies across them.
+- **Closing the city** so that nobody gets in any more is optional and off by default.
 
 All rates are in `js/sim.js` and `js/traffic.js`.
 

@@ -9,11 +9,12 @@ class Map2D {
     const path = polys => { const p = new Path2D(); for (const poly of polys) for (const r of poly) ring(p, r); return p; };
     this.look = [['green', '#2b3a35'], ['beach', '#5a4a4c'], ['paved', '#54455a'], ['sea', '#173a56'], ['water', '#245a78'], ['massena', '#79647a']].map(([k, c]) => [path(this.d.layers[k]), c]);
     this.edge = new Path2D(); ring(this.edge, this.d.area);
-    const line = l => { const p = new Path2D(); for (const r of l) for (let i = 0; i < r.length; i += 2) i ? p.lineTo(r[i], r[i + 1]) : p.moveTo(r[0], r[1]); return p; };
-    this.rail = line(this.d.rail);
-    const w = world, big = new Path2D(), mid = new Path2D(), small = new Path2D(), foot = new Path2D();
-    for (let k = 0; k < w.ea.length; k++) { const c = w.ec[k]; if (c > 11) continue; const p = c <= 3 ? big : c <= 5 ? mid : c <= 8 ? small : foot, a = w.ea[k], b = w.eb[k]; p.moveTo(w.nx[a], w.ny[a]); p.lineTo(w.nx[b], w.ny[b]); }
+    const line = l => { const p = new Path2D(); for (const { p: r } of l) for (let i = 0; i < r.length; i += 2) i ? p.lineTo(r[i], r[i + 1]) : p.moveTo(r[0], r[1]); return p; };
+    this.rail = line(this.d.rail.filter(r => !r.under)); this.under = [[line(this.d.rail.filter(r => r.under)), 1.5]];
+    const w = world, big = new Path2D(), mid = new Path2D(), small = new Path2D(), foot = new Path2D(), over = [new Path2D(), new Path2D(), new Path2D()], below = new Path2D();
+    for (let k = 0; k < w.ea.length; k++) { const c = w.ec[k] % 20; if (w.ec[k] === 12) continue; const p = w.el[k] < 0 ? below : w.el[k] > 0 && c < 9 ? over[c <= 3 ? 0 : 1] : w.el[k] > 0 ? over[2] : c <= 3 ? big : c <= 5 ? mid : c <= 8 ? small : foot, a = w.ea[k], b = w.eb[k]; p.moveTo(w.nx[a], w.ny[a]); p.lineTo(w.nx[b], w.ny[b]); }
     this.lines = [[foot, 2, '#4a3d50', .8], [small, 6, '#54465c', .12], [mid, 9, '#5f5068', 0], [big, 14, '#75647e', 0]];
+    this.under.push([below, 3]); this.over = [[over[2], 2.5, '#8a7a90', .5], [over[1], 9, '#8a7894', 0], [over[0], 14, '#a08cab', 0]];
     this.tiles = new Map();                                               // buildings in 500 m blocks
     this.d.buildings.forEach((b, i) => { const k = Math.floor(b.x / 500) + ',' + Math.floor(b.y / 500); let t = this.tiles.get(k); if (!t) this.tiles.set(k, t = { x: Math.floor(b.x / 500) * 500, y: Math.floor(b.y / 500) * 500, p: new Path2D() }); for (const r of b.p) ring(t.p, r); });
     this.shape = b => { const p = new Path2D(); for (const r of this.d.buildings[b].p) ring(p, r); return p; };
@@ -48,6 +49,8 @@ class Map2D {
     g.fillStyle = '#8d6f7e'; const x0 = -tx / k, x1 = (W - tx) / k, y1 = ty / k, y0 = (ty - H) / k;
     for (const t of this.tiles.values()) if (t.x < x1 + 150 && t.x + 650 > x0 && t.y < y1 + 150 && t.y + 650 > y0) g.fill(t.p, 'evenodd');
     g.strokeStyle = '#d8c9d6'; g.lineWidth = Math.max(1.5, 1 * pr / k); g.setLineDash([5 * pr / k, 3 * pr / k]); g.stroke(this.rail); g.setLineDash([]);
+    g.lineCap = 'butt'; g.strokeStyle = '#a996ab'; g.setLineDash([3 * pr / k, 4 * pr / k]); for (const [p, w] of this.under) { g.lineWidth = Math.max(w * .6, pr / k); g.stroke(p); } g.setLineDash([]);      // tunnels
+    for (const [p, w, q, from] of this.over) if (k / pr >= from) { const l = Math.max(w, pr / k); g.strokeStyle = '#1c1422'; g.lineWidth = l + 2.4 * pr / k; g.stroke(p); g.strokeStyle = q; g.lineWidth = l; g.stroke(p); } g.lineCap = 'round';      // bridges, over what they cross
     g.strokeStyle = '#bcaebb'; g.lineWidth = 1.2 * pr / k; g.setLineDash([6 * pr / k, 5 * pr / k]); g.stroke(this.edge); g.setLineDash([]);
   }
   linkPath(l) { let p = this.jam[l]; if (!p) { p = this.jam[l] = new Path2D(); const w = this.w; w.links[l].nodes.forEach((v, i) => i ? p.lineTo(w.nx[v], w.ny[v]) : p.moveTo(w.nx[v], w.ny[v])); } return p; }
@@ -76,7 +79,7 @@ class Map2D {
     if (selected >= 0) { g.strokeStyle = '#ffd9a8'; g.lineWidth = 4 * pr / k; g.stroke(this.shape(selected)); }
     g.setTransform(1, 0, 0, 1, 0, 0);
     if (this.k > .45) { const t = sim.focus ? sim.t + alpha : sim.lastCoarse + slide * sim.coarseDt, s = Math.max(2.4 * pr, 2 * k); g.fillStyle = '#f4ebe4'; for (const l of sim.onRoad) { const L = sw.links[l]; if (seen(L.x, L.y, L.len)) for (let q = 0; q < sim.lane[l].length; q++) { const p = sim.along(L, sim.carAt(l, q, t)); g.fillRect(tx + (p[0] + p[3] * 1.8) * k - s / 2, ty - (p[1] - p[2] * 1.8) * k - s / 2, s, s); } }
-      g.fillStyle = '#8c7f8a'; for (const c of sim.wrecks) if (seen(c[0], c[1], 0)) g.fillRect(tx + c[0] * k - s / 2, ty - c[1] * k - s / 2, s, s); }
+      g.fillStyle = '#8c7f8a'; for (const c of sim.wrecks) if (seen(c[0], c[1], 0)) { const q = c[6] ? 1.8 * s : s; g.fillStyle = c[6] ? '#ff4d3a' : '#8c7f8a'; g.fillRect(tx + c[0] * k - q / 2, ty - c[1] * k - q / 2, q, q); } }
     this.people(sim, W, H, k, tx, ty, pr, alpha, slide); g.drawImage(this.dots, 0, 0);
     for (const n of sim.noises) { const a = sim.t - n.t; if (a < 60 && seen(n.x, n.y, 30)) { g.strokeStyle = `rgba(255,108,180,${1 - a / 60})`; g.lineWidth = 1.5 * pr; g.beginPath(); g.arc(tx + n.x * k, ty - n.y * k, (3 + a * .2) * pr * Math.min(1, .15 + this.k * 2), 0, 7); g.stroke(); } }
     if (this.k > .9) for (const i of sim.larders) {                       // food shops: the ring empties with the shelves

@@ -36,7 +36,8 @@ class World {
     const layers = {}; for (const k in raw.layers) layers[k] = raw.layers[k].map(p => p.map(r => abs(r)));
     const tx = undelta(raw.trees[0]), ty = undelta(raw.trees[1]), palm = new Set(raw.trees[2]), area = abs(raw.area);
     const X = area.filter((_, i) => !(i % 2)), Y = area.filter((_, i) => i % 2);
-    return { origin: raw.origin, buildings, layers, area, zone: [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)], window: raw.view, rail: raw.rail.map(r => abs(r)), tram: raw.tram.map(r => abs(r)),
+    const track = q => { const over = new Set(q[2]); return q[0].map((r, i) => ({ p: abs(r), z: q[1][i] ? q[1][i].map(v => v / 10) : null, over: over.has(i), under: false })).concat(q[3].map(r => ({ p: abs(r), z: null, over: false, under: true }))); };
+    return { origin: raw.origin, buildings, layers, area, zone: [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)], window: raw.view, rail: track(raw.rail), tram: track(raw.tram),
       trees: tx.map((x, i) => [x / 10, ty[i] / 10, palm.has(i) ? 1 : 0]), artworks: raw.artworks.map(a => [a[0] / 10, a[1] / 10, a[2]]), gates: raw.gates, spots: raw.spots, schools: raw.schools,
       stations: raw.stations.map(s => ({ name: s[0], x: s[1] / 10, y: s[2] / 10 })), stops: raw.stops };
   }
@@ -47,6 +48,9 @@ class World {
     this.nx = Float32Array.from(nx, v => v / 10); this.ny = Float32Array.from(ny, v => v / 10);
     const A = this.ea = Int32Array.from(undelta(raw.edges[0])), m = A.length, B = this.eb = Int32Array.from(raw.edges[1], (v, k) => v + A[k]), C = this.ec = Uint8Array.from(raw.edges[2]);
     this.eway = new Uint8Array(m); for (const k of raw.edges[3]) this.eway[k] = 1; for (const k of raw.edges[4]) this.eway[k] = 2;
+    // height above the ground in metres: bridges and their ramps, -5 in tunnels; what each piece of street is
+    this.nz = new Float32Array(n); undelta(raw.heights[0]).forEach((v, k) => { this.nz[v] = raw.heights[1][k] / 10; });
+    this.el = new Int8Array(m); for (const k of raw.edges[5]) this.el[k] = 1; for (const k of raw.edges[6]) this.el[k] = -1;
     const deg = new Int32Array(n + 1), foot = c => c > 1 && c <= 12;
     for (let k = 0; k < m; k++) if (foot(C[k])) { deg[A[k] + 1]++; deg[B[k] + 1]++; }
     for (let i = 0; i < n; i++) deg[i + 1] += deg[i];
@@ -172,6 +176,7 @@ class World {
       const f = this.linkFrom.get(a); f ? f.push(id) : this.linkFrom.set(a, [id]); const t = this.linkTo.get(v); t ? t.push(id) : this.linkTo.set(v, [id]);
       nodes.forEach((q, i) => { if (i === nodes.length - 1) return; const o = this.linkOf.get(q); o ? o.push(id) : this.linkOf.set(q, [id]); });
     }
+    for (const l of L) l.back = (this.linkFrom.get(l.b) || NONE).find(k => L[k].b === l.a && Math.abs(L[k].len - l.len) < 3) ?? -1;      // the same road the other way
     // the nearest road for every place, and the district every link leads to
     const car = this.carNode = new Int32Array(n).fill(-1), q = [], big = L.length;
     for (const v of this.linkOf.keys()) if (L[this.linkOf.get(v)[0]].cls > 1 && this.off[v + 1] > this.off[v]) { car[v] = v; q.push(v); }
@@ -198,6 +203,7 @@ class World {
     }
     return { next: T, time: D };
   }
+  linksOver(a, b) { return (this.linkOf.get(a) || NONE).concat(this.linkOf.get(b) || NONE).filter(k => { const N = this.links[k].nodes, i = N.indexOf(a), j = N.indexOf(b); return i >= 0 && j >= 0 && Math.abs(i - j) === 1; }); }
   carTo(z) {                          // to a district, on a quiet day
     let t = this.carTables.get(z);
     if (!t) { const g = []; this.linkZone.forEach((q, l) => { if (q === z) g.push(l); }); t = this.drive(g, l => l.len / l.speed + 4); this.carTables.set(z, t); }
@@ -248,7 +254,7 @@ class World {
       for (let k = 0; k <= l; k++) { const c = this.cellAt(this.nx[v] + (this.nx[m] - this.nx[v]) * k / l, this.ny[v] + (this.ny[m] - this.ny[v]) * k / l); if (c >= 0) F[c] = 1; }
     }
     const near = this.near = new Int32Array(W * W).fill(-1), q = [];      // closest street node for every walkable cell
-    for (const v of V) { const c = this.cellAt(this.nx[v], this.ny[v]); if (c >= 0 && near[c] < 0) { near[c] = v; q.push(c); } }
+    for (const v of V) { const c = this.cellAt(this.nx[v], this.ny[v]); if (c >= 0 && near[c] < 0 && Math.abs(this.nz[v]) < 2.5) { near[c] = v; q.push(c); } }
     for (let h = 0; h < q.length; h++) { const c = q[h], i = c % W; for (const e of [i > 0 ? c - 1 : -1, i < W - 1 ? c + 1 : -1, c - W, c + W]) if (e >= 0 && e < near.length && near[e] < 0 && F[e]) { near[e] = near[c]; q.push(e); } }
     return s;
   }

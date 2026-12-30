@@ -10,11 +10,11 @@
 
 const HUMAN = 0, BITTEN = 1, ZOMBIE = 2, DEAD = 3;
 const INSIDE = 0, STREET = 1, AWAY = 2, VEHICLE = 3;
-const TRAVEL = 0, LINGER = 1, FLEE = 2, DOWN = 3, WANDER = 4, CHASE = 5, PATROL = 6, ROAM = 7, LOOK = 8, WORK = 9, PLATFORM = 10;
+const TRAVEL = 0, LINGER = 1, FLEE = 2, DOWN = 3, WANDER = 4, CHASE = 5, PATROL = 6, ROAM = 7, LOOK = 8, WORK = 9, PLATFORM = 10, MAN = 11;
 const DAY = 86400, GATE = -2;
 /* What a person can decide once they know. 0 = still living their normal day. */
-const ROUTINE = 0, HOME = 1, HIDE = 2, BARRICADE = 3, ESCAPE = 4, FIGHT = 5, WARN = 6, ISOLATE = 7, CONCEAL = 8, BLOCK = 9;
-const CHOICES = ['Normal day', 'Hide at home', 'Hide nearby', 'Barricade at home', 'Flee the city', 'Fight', 'Warn others', 'Reveal the bite, hide alone', 'Hide the bite among people', 'Block a street'];
+const ROUTINE = 0, HOME = 1, HIDE = 2, BARRICADE = 3, ESCAPE = 4, FIGHT = 5, WARN = 6, ISOLATE = 7, CONCEAL = 8, BLOCK = 9, GUARD = 10;
+const CHOICES = ['Normal day', 'Hide at home', 'Hide nearby', 'Barricade at home', 'Flee the city', 'Fight', 'Warn others', 'Reveal the bite, hide alone', 'Hide the bite among people', 'Block a street', 'Join the militia'];
 /* What a person can do when the cupboard is empty. */
 const SHOP = 0, BARGAIN = 1, STEAL = 2, ENDURE = 3;
 const FOODWAYS = ['Go to a shop', 'Bargain with neighbours', 'Steal or scavenge', 'Hold out'];
@@ -32,15 +32,19 @@ const DEFAULTS = {
   cars: 60,             // % of households with a car (a little more for families, less for people alone)
   trains: 6,            // trains an hour at each main station
   seats: 800,           // free places on each
-  origin: -1,           // building index of patient zero, -1 = a flat beside Place Masséna
+  start: 'massena',     // where it begins: 'massena', 'station', 'airport', 'building' (someone in building `origin`) or 'none' (wait for `infect`)
+  startAt: 8100,        // when, in seconds after 06:00
+  origin: -1,           // building index, for start 'building'
   zombieSpeed: 2.5,     // m/s when chasing
   runDays: 1,           // days after turning during which a zombie can run, 0 = never
   runSpeed: 4,          // m/s when chasing while it can still run
   incubation: 1,        // minutes from bite to turning (varies by about a quarter); can change mid-run
   rot: 0,               // days before a zombie falls apart, 0 = never
-  alert: false,         // optional response: phone alert, cordon and police
-  police: 600,
-  choices: [0, 60, 6, 14, 10, 3, 4, 0, 0, 6],  // how common each choice is, by index in CHOICES
+  alert: false,         // optional: nobody gets into the city any more
+  police: 600,          // officers who go in once the whole city knows
+  outnumber: 3,         // zombies per officer before the police stop hunting and protect areas instead
+  bravery: 45,          // average, 0..100: the brave go out from the second day, the others stay hidden
+  choices: [0, 60, 6, 14, 10, 3, 4, 0, 0, 6, 12],  // how common each choice is, by index in CHOICES
   foodways: [45, 25, 15, 15],          // how common each answer to hunger is, by index in FOODWAYS
   blind: 1,             // 0 = all zombies see, 1 = all are blind, 2 = some are blind, 3 = some are blind and the others go blind after blindDays
   blindP: 50,           // % chance of being blind, for 2 and 3
@@ -76,6 +80,7 @@ class Sim {
     this.r = rng(this.o.seed);
     this.t = 0; this.end = this.o.days * DAY;
     this.events = []; this.history = []; this.noises = []; this.bites = 0; this.starved = 0; this.rotted = 0;
+    this.zero = -1; this.second = Infinity; this.guards = new Set(); this.defend = false; this.squads = [];      // second: when the second day of the outbreak begins
     this.alertAt = this.sealAt = this.policeAt = Infinity;
     this.count = [0, 0, 0, 0]; this.marks = new Set();
     this.focus = null;               // {x, y, r}: where to simulate in detail
@@ -90,6 +95,31 @@ class Sim {
     this.populate();
     this.record();
   }
+  /* ---------------- how it begins ---------------- */
+  places() { const s = this.stations.find(q => /Ville|Thiers/.test(q.name)) || this.stations[0]; return { massena: [0, 0, 'on Place Masséna'], station: [s.x, s.y, `at the station ${s.name}`], airport: [-4850, -3500, 'at the airport'] }; }
+  begin(where) {                      // the person nearest to the place falls ill there
+    const at = this.places()[where]; let best = -1, bd = Infinity;
+    if (!at) { const b = this.o.origin, l = b >= 0 ? this.inside[b].filter(i => this.state[i] === HUMAN) : [], m = b >= 0 ? this.flats[b].flatMap(g => this.gPeople[g]).filter(i => this.state[i] === HUMAN && this.loc[i] !== AWAY) : []; return l.length ? this.infect(l[0]) : m.length ? this.infect(m[0]) : this.begin('massena'); }
+    for (let i = 0; i < this.people; i++) if (this.state[i] === HUMAN && (this.loc[i] === STREET || this.loc[i] === INSIDE)) { const d = (this.x[i] - at[0]) ** 2 + (this.y[i] - at[1]) ** 2 + (this.loc[i] === INSIDE ? 22500 : 0) + (this.loc[i] === STREET && this.w.nz[this.node[i]] ? 40000 : 0); if (d < bd) { bd = d; best = i; } }
+    if (bd > 9e4) for (let i = this.people - 1; i >= 0; i--) if (this.state[i] === HUMAN && this.loc[i] === AWAY) { best = i; break; }      // nobody about: someone arrives
+    if (this.loc[best] !== STREET) { const n = this.w.nodeAt(at[0], at[1]); this.goOut(best, n, this.w.nx[n], this.w.ny[n]); }
+    if (!this.infect(best, at[2])) return false;
+    this.plan[best] = null; this.mode[best] = LINGER; this.wait[best] = this.turnAt[best] + 1; return true;                              // stays there, unwell
+  }
+  infect(i, where) {                  // gives someone the virus; true if that was possible
+    if (this.state[i] !== HUMAN || this.loc[i] === AWAY) return false;
+    this.setState(i, BITTEN); this.turnAt[i] = this.t + this.o.incubation * 60 * Math.exp(this.norm(0, .25)); const first = this.zero < 0; if (first) this.zero = i;
+    if (!where) where = this.loc[i] === INSIDE ? 'inside ' + this.bname(this.bld[i]) : this.loc[i] === VEHICLE ? this.where(i).toLowerCase() : 'in the street';
+    this.log('zero', first ? `${this.name[i]}, patient zero, has the virus, ${where}` : `${this.name[i]} is given the virus, ${where}`, this.x[i], this.y[i]); this.note(i, 'Has the virus and does not know it');
+    return true;
+  }
+  /* metres above the street: on a bridge or its ramp, below zero in a tunnel */
+  up(i) {
+    const w = this.w, n = this.node[i], m = this.next[i], a = w.nz[n], b = w.nz[m]; if ((!a && !b) || this.loc[i] !== STREET) return 0; if (n === m) return a;
+    const p = Math.hypot(this.x[i] - w.nx[n], this.y[i] - w.ny[n]), q = Math.hypot(this.x[i] - w.nx[m], this.y[i] - w.ny[m]); return a + (b - a) * (p / (p + q || 1));
+  }
+  apart(i, k) { const z = this.w.nz; return (z[this.node[i]] !== 0 || z[this.node[k]] !== 0) && Math.abs(this.up(i) - this.up(k)) > 3; }      // one on the bridge, one under it
+  here(i) { const w = this.w, n = this.node[i], m = this.next[i]; if (!w.nz[n] && !w.nz[m]) return w.nodeAt(this.x[i], this.y[i]); return Math.hypot(this.x[i] - w.nx[n], this.y[i] - w.ny[n]) <= Math.hypot(this.x[i] - w.nx[m], this.y[i] - w.ny[m]) ? n : m; }
   pick(a) { return a[this.r() * a.length | 0]; }
   norm(m, s) { return m + s * Math.sqrt(-2 * Math.log(1 - this.r())) * Math.cos(6.2832 * this.r()); }
   clamp(v) { return v < 0 ? 0 : v > 100 ? 100 : v; }
@@ -149,7 +179,7 @@ class Sim {
     for (let k = 0; k < o.commuters * o.density / 100; k++) people.push({ home: -1, unit: -1, g: -1, kind: 2, life: 'commuter', job: this.workplace() });
     for (let k = 0; k < o.visitors * o.density / 100; k++) people.push({ home: -1, unit: -1, g: -1, kind: 2, life: 'visitor', job: this.workplace() });
 
-    const n = people.length, N = this.N = n + o.police;
+    const n = people.length, N = this.N = n + Math.round(o.police * o.density / 100);
     this.people = n;
     const f = () => new Float32Array(N), I = () => new Int32Array(N), U = () => new Uint8Array(N), F = () => new Float64Array(N);
     this.x = f(); this.y = f(); this.px = f(); this.py = f(); this.ox = f(); this.oy = f(); this.speed = f(); this.debt = f();
@@ -159,7 +189,7 @@ class Sim {
     this.bld = I().fill(-1); this.unit = I().fill(-1); this.slot = I();
     this.node = I(); this.next = I(); this.dest = I().fill(-1); this.target = I().fill(-1); this.step1 = I();
     this.turnAt = F().fill(Infinity); this.wait = F(); this.calm = F(); this.wake = F().fill(Infinity); this.born = F(); this.saw = F(); this.stim = F();
-    this.cardio = f(); this.cardio0 = f(); this.energy = f().fill(85); this.trust = f(); this.trust0 = f(); this.stamina = f(); this.head = f(); this.nerve = F(); this.fate = f(); this.know = U(); this.sneak = U(); this.post = new Array(N).fill(null); this.bNoise = new Float32Array(nB); this.lit = new Uint16Array(nB);
+    this.cardio = f(); this.cardio0 = f(); this.energy = f().fill(85); this.trust = f(); this.trust0 = f(); this.brave = f(); this.stamina = f(); this.head = f(); this.nerve = F(); this.fate = f(); this.know = U(); this.sneak = U(); this.post = new Array(N).fill(null); this.bNoise = new Float32Array(nB); this.lit = new Uint16Array(nB);
     this.hunger = f(); this.limit = f(); this.carry = f(); this.goods = U();
     this.errand = U(); this.back = I().fill(-1); this.tried = new Array(N).fill(null); this.shoppers = [];
     this.plan = new Array(N).fill(null); this.name = new Array(N);
@@ -175,6 +205,7 @@ class Sim {
       this.speed[i] = p.kind === 3 ? 1.6 : 1.1 + this.r() * .5;
       this.cardio[i] = this.cardio0[i] = p.kind === 3 ? 75 : this.clamp(this.norm(o.cardio + (45 - this.age[i]) * .45, 14));
       this.trust[i] = this.trust0[i] = this.clamp(this.norm(o.trust, 18));
+      this.brave[i] = this.clamp(this.norm(o.bravery, 18));
       this.stamina[i] = this.wind(i); this.limit[i] = Math.max(20, this.norm(42, 7)); this.goods[i] = this.r() * 5;
       const a = this.r() * 6.283, rad = Math.sqrt(this.r());
       this.ox[i] = Math.cos(a) * rad; this.oy[i] = Math.sin(a) * rad;
@@ -182,23 +213,6 @@ class Sim {
     this.count = [N, 0, 0, 0]; this.setupTraffic();
     for (let i = 0; i < n; i++) if (this.home[i] >= 0) this.enter(i, this.home[i], this.homeUnit[i]);
     this.daily();
-
-    // patient zero: bitten before dawn, goes out on the square after breakfast
-    let b0 = o.origin;
-    if (b0 < 0 || !B[b0] || !this.inside[b0].length) {
-      let bd = Infinity;
-      for (const i of zone) if (B[i].k === 'home' && this.inside[i].length) {
-        const e = B[i].d[1] ** 2 + B[i].d[2] ** 2;
-        if (e < bd) { bd = e; b0 = i; }
-      }
-    }
-    const z = this.zero = this.inside[b0][0];
-    this.zeroHome = b0;
-    this.setState(z, BITTEN); this.turnAt[z] = 2.4 * 3600;
-    this.plan[z] = [[1.9 * 3600, -10 - this.w.nodeAt(0, 0)], [14 * 3600, b0]];
-    this.enqueue(z);
-    const fl = Math.floor(this.homeUnit[z] / B[b0].uf) + 1 + (B[b0].f > B[b0].rf ? 1 : 0);
-    this.log('zero', `Patient zero, ${this.name[z]}, wakes up with a bite, ${B[b0].n ? 'at ' + B[b0].n : 'in a flat'}, floor ${fl}`, B[b0].d[1], B[b0].d[2]);
   }
   chaseSpeed(z) { return this.t - this.born[z] < this.o.runDays * DAY ? Math.max(this.o.runSpeed, this.o.zombieSpeed) : this.o.zombieSpeed; }
   wind(i) { return (20 + this.cardio[i]) * (.4 + .006 * this.energy[i]); }                        // seconds of sprint
@@ -349,6 +363,7 @@ class Sim {
     const d = this.dest[i];
     if (d === GATE || d === -1) return this.goAway(i);
     if (d <= -10 && this.choice[i] === BLOCK && this.post[i]) { this.mode[i] = WORK; return; }
+    if (d <= -10 && this.choice[i] === GUARD && this.post[i]) { this.mode[i] = MAN; return; }
     if (d <= -10 && this.choice[i] === ESCAPE && this.way[i] === 2) return this.joinPlatform(i);
     if (d <= -10) { this.mode[i] = LINGER; this.wait[i] = this.t + 20 + this.r() * 90; return; }
     const mine = d === this.home[i] || (this.errand[i] === 2 && d === this.back[i]);
@@ -402,6 +417,7 @@ class Sim {
     if (this.loc[i] === AWAY) { this.setState(i, DEAD); this.note(i, 'Turns outside the city'); return; }
     this.note(i, 'Turns into a zombie');
     if (ride) for (const k of ride) if (this.loc[k] === STREET && this.state[k] <= BITTEN) { if (this.r() < .5) this.attack(i, k, false); if (this.state[k] <= BITTEN && this.loc[k] === STREET && this.mode[k] !== DOWN) { this.aware[k] = 1; this.plan[k] = null; this.act2(k); } }
+    if (this.second === Infinity) this.second = (Math.floor(this.t / DAY) + 1) * DAY;
     this.once('turn', 'turn', 'Patient zero turns', this.x[i], this.y[i]);
     const n = this.count[ZOMBIE];
     for (const m of [10, 100, 1000, 10000, 100000]) if (n === m) this.once('z' + m, 'mark', `${m.toLocaleString('en')} zombies`, this.x[i], this.y[i]);
@@ -425,7 +441,7 @@ class Sim {
     this.saw[h] = this.t; this.stim[z] = this.t; this.emit(x, y, 35, 20);
     if (this.asleep[h]) this.asleep[h] = 0;
     else if (v < .14 * fit) { this.wait[z] = this.t + 4; this.note(h, 'Shoves a zombie off'); return false; }
-    else if (v < (this.kind[h] === 3 ? .4 : .14 + ((this.choice[h] === FIGHT ? .16 : .06) + Math.min(.2, help * .06)) * this.o.kill / 100) * fit) { this.destroy(z); this.note(h, 'Kills a zombie'); return false; }
+    else if (v < (this.kind[h] === 3 ? .4 : .14 + ((this.bold(h) ? .16 : .06) + Math.min(.2, help * .06)) * this.o.kill / 100) * fit) { this.destroy(z); this.note(h, 'Kills a zombie'); return false; }
     const down = this.r() < .33;
     if (this.state[h] === BITTEN) {                                              // bitten again: turns sooner
       this.turnAt[h] = this.t + (this.turnAt[h] - this.t) / 2; this.note(h, 'Is bitten again');
@@ -467,23 +483,36 @@ class Sim {
     if (!this.gFlee[g]) this.gFlee[g] = this.r() * 100 < this.o.exodus ? 1 : 2; return this.gFlee[g] === 1;
   }
   reveals(i) { this.choice[i] = 0; return this.r() * 100 < this.o.isolate * (.5 + this.open(i)); }
+  dare(i) { return this.brave[i] <= 35 ? 0 : Math.min(2, (this.brave[i] - 35) / 25); }          // 0 = stays hidden
+  bold(i) { return this.choice[i] === FIGHT || this.choice[i] === GUARD; }
+  nerves(i) { return this.o.flee * (this.bold(i) ? .4 * (1.5 - this.brave[i] / 100) : 1); }      // % chance to run from a zombie
+  spent(i) { return this.energy[i] < (this.loc[i] === INSIDE ? 70 : 25) || this.hunger[i] > 1.5; }
+  rally(i) {                          // from the second day the brave go out to defend their neighbourhood
+    if (this.t < this.second || !this.count[ZOMBIE] || this.state[i] !== HUMAN || this.forced[i] || this.errand[i] || this.spent(i) || this.t - this.saw[i] > 2 * DAY) return false;
+    const c0 = this.choice[i], d = this.dare(i); if ((c0 !== HOME && c0 !== HIDE && c0 !== BARRICADE) || this.r() > .15 * d) return false;
+    const w = CHOICES.map(() => 0); this.street2(w, i, this.o.choices); const c = this.draw(w); if (c < 0 || (c === BLOCK && !this.findPost(i)) || (c === GUARD && !this.findGuard(i))) return false;
+    this.saw[i] = this.t; this.note(i, 'Has the courage to go out and defend the neighbourhood'); this.choose(i, c); if (c === FIGHT && this.loc[i] === INSIDE) { this.outDoor(i); this.mode[i] = ROAM; this.wait[i] = 0; }
+    return true;
+  }
+  street2(w, i, o) { const d = this.dare(i); w[FIGHT] = o[FIGHT] * d * (this.cardio[i] + 30) / 80; w[BLOCK] = o[BLOCK] * d * 2 * this.open(i); w[GUARD] = o[GUARD] * d * 2 * this.open(i); }
   weigh(i) {
     if (this.panic && this.wantsOut(i)) return ESCAPE;
-    const w = this.o.choices.slice(), b = this.loc[i] === INSIDE ? this.bld[i] : -1, zeds = b >= 0 ? this.zIn[b] : 0;
+    const w = this.o.choices.slice(), late = this.t >= this.second, b = this.loc[i] === INSIDE ? this.bld[i] : -1, zeds = b >= 0 ? this.zIn[b] : 0;
     if (this.home[i] < 0) { w[ESCAPE] += w[HOME]; w[HOME] = 0; }              // their home is outside the city: tries to get back to it
     if (this.packed[i] === 3) w[ESCAPE] = 0;
+    if (late) { this.street2(w, i, this.o.choices); w[WARN] *= Math.min(1, this.dare(i)); } else { w[FIGHT] = w[BLOCK] = w[GUARD] = 0; w[WARN] *= .3; }      // on the first day the priority is to get home and stay there
     if (zeds) { w[HIDE] *= .6; w[BARRICADE] *= .3; w[ESCAPE] *= 1.5; w[HOME] *= .5; w[FIGHT] *= zeds > 3 ? .2 : 1.5; }
     if (this.knocks[i] > 14) w[WARN] = 0;                                   // has done their round
     w[WARN] *= 2 * this.open(i); w[HIDE] *= 1.5 - this.open(i); if (this.know[i] & SOUND) { w[WARN] *= .4; w[FIGHT] *= .7; }
-    w[FIGHT] *= (this.cardio[i] + 30) / 80;
     if (this.energy[i] < 30) { w[HIDE] *= 2; w[FIGHT] *= .3; w[WARN] *= .3; w[ESCAPE] *= .5; }
-    w[BLOCK] *= 2 * this.open(i);
     let c = this.draw(w);
     if (c === BLOCK && !this.findPost(i)) { w[BLOCK] = 0; c = this.draw(w); }      // no street worth blocking
+    if (c === GUARD && !this.findGuard(i)) { w[GUARD] = 0; c = this.draw(w); if (c === BLOCK && !this.findPost(i)) c = HOME; }
     return c < 0 ? HIDE : c;
   }
   choose(i, c, forced) {
     if (c === BLOCK && forced && !this.findPost(i, true)) { this.note(i, 'Finds no street nearby that can be blocked'); c = HIDE; }
+    if (c === GUARD && forced && !this.findGuard(i)) { this.note(i, 'Finds no barricade to man nearby, goes out to fight'); c = FIGHT; }
     if (!this.aware[i]) this.saw[i] = this.t;
     this.aware[i] = 1; this.plan[i] = null; this.choice[i] = c; this.errand[i] = 0; if (forced) this.forced[i] = 1;
     this.note(i, `${forced ? 'You choose' : 'Choice'}: ${CHOICES[c]}`);
@@ -492,15 +521,19 @@ class Sim {
   act(i) {
     if (this.loc[i] === VEHICLE || this.loc[i] === AWAY) return;
     const c = this.choice[i], inn = this.loc[i] === INSIDE;
-    if (this.errand[i] === 1 && !inn) { this.mode[i] = TRAVEL; this.node[i] = this.next[i] = this.w.nodeAt(this.x[i], this.y[i]); return; }
+    if (this.errand[i] === 1 && !inn) { this.mode[i] = TRAVEL; this.node[i] = this.next[i] = this.here(i); return; }
     if (this.errand[i] === 2 && !inn) return this.goBack(i);
     if (inn && (c === HIDE || c === FIGHT || (c === BARRICADE && (this.home[i] < 0 || this.bld[i] === this.home[i])))) return;
     if (inn && c === ISOLATE && (this.alone(i) || this.shut(i, this.bld[i]) || this.hIn[this.bld[i]] < 2)) return;
     if (inn && c === CONCEAL && this.hIn[this.bld[i]] > 1) { if (this.unit[i] < 0) this.settle(i, this.bld[i]); return; }
-    if (!inn && this.fine[i]) this.node[i] = this.next[i] = this.w.nodeAt(this.x[i], this.y[i]);
+    if (!inn && this.fine[i]) this.node[i] = this.next[i] = this.here(i);
     if (c === BLOCK) {
       if (!this.post[i] || this.post[i].s < 0) { this.choice[i] = HIDE; return this.act(i); }
       this.send(i, -10 - this.post[i].safe);
+    } else if (c === GUARD) {
+      if (this.spent(i)) { if (inn) return; return this.send(i, this.home[i] >= 0 ? this.home[i] : this.refuge(i)); }      // rests between shifts
+      if ((!this.post[i] || this.post[i].s < 0) && !this.findGuard(i)) { this.choice[i] = FIGHT; if (inn) this.outDoor(i); this.mode[i] = ROAM; this.wait[i] = 0; return; }
+      this.guards.add(i); this.send(i, -10 - this.post[i].hold);
     } else if (c === ESCAPE) this.escape(i);
     else if (c === FIGHT || c === WARN) { if (inn) this.outDoor(i); this.mode[i] = ROAM; this.wait[i] = 0; }
     else {
@@ -595,6 +628,12 @@ class Sim {
         }
       }
     }
+    if (this.choice[i] === GUARD && !this.forced[i] && this.t - this.saw[i] > DAY) { this.note(i, 'All quiet for a day, stands down'); this.choose(i, this.home[i] >= 0 ? HOME : HIDE); return; }
+    if (this.choice[i] === GUARD && !this.errand[i]) {
+      if (!inn && this.mode[i] === MAN && this.spent(i)) { this.note(i, 'Tired, leaves the barricade to rest'); this.act(i); return; }
+      if (inn && !this.asleep[i] && !this.spent(i)) { this.note(i, 'Goes back to the barricade'); this.act(i); return; }
+    }
+    if (inn && !this.asleep[i] && this.rally(i)) return;
     if (!inn && this.mode[i] === ROAM && this.energy[i] < 15 && !this.forced[i]) { this.choose(i, HIDE); return; }
     if (inn && !this.asleep[i] && !this.errand[i] && this.energy[i] > 20 && this.stock(i) < 1 && (this.hunger[i] > .4 || this.atHome(i))) this.seekFood(i);
   }
@@ -644,7 +683,7 @@ class Sim {
     else this.note(i, `Takes ${Math.round(got)} days of food from ${this.shopName(b)}`);
     this.goBack(i);
   }
-  goBack(i) { this.errand[i] = 2; const b = this.back[i] >= 0 ? this.back[i] : this.home[i] >= 0 ? this.home[i] : this.refuge(i); this.back[i] = b; if (this.loc[i] === STREET && this.fine[i]) this.node[i] = this.next[i] = this.w.nodeAt(this.x[i], this.y[i]); this.send(i, b); }
+  goBack(i) { this.errand[i] = 2; const b = this.back[i] >= 0 ? this.back[i] : this.home[i] >= 0 ? this.home[i] : this.refuge(i); this.back[i] = b; if (this.loc[i] === STREET && this.fine[i]) this.node[i] = this.next[i] = this.here(i); this.send(i, b); }
   bargain(i, k) {                     // food for goods; needs trust on both sides
     const q = Math.min(3 * this.sharers(i), this.larder(k) * .35), paid = this.goods[i] > 0;
     if (this.r() < this.open(k) * (paid ? 1 : .6)) {
@@ -707,6 +746,8 @@ class Sim {
     return true;
   }
   minute() {
+    if (this.t === this.o.startAt && this.o.start !== 'none' && this.zero < 0) this.begin(this.o.start);
+    if (this.guards.size) this.crews(); if (this.t % 600 === 0 && this.marks.has('police')) this.command();
     const t = this.t, m = t / 60, q = this.queue.get(m); this.night = this.darkness(); this.transport();
     if (t % 300 === 0 && this.count[ZOMBIE]) this.hum();
     if (t % 3600 === 0) for (const b of this.walls.slice()) if (b.s < 10 && t - b.t >= 1800) { b.s = -1; this.dropWall(b); }
@@ -731,14 +772,14 @@ class Sim {
     if (!this.panic && this.bites >= this.o.alarm * this.o.density / 100 && this.bites) {
       this.panic = true; this.panicAt = t; this.busEnd = t + 2700;
       this.log('alert', `${this.bites.toLocaleString('en')} people bitten: now the whole city knows`);
-      if (this.o.alert) { this.alertAt = t; this.sealAt = t + 2700; this.policeAt = t + 900; }
+      if (this.o.alert) { this.alertAt = t; this.sealAt = t + 2700; } this.policeAt = t + 900;
       for (let i = 0; i < this.people; i++) if (this.state[i] < ZOMBIE) this.wake[i] = t + this.r() * this.r() * 2700;
     }
     if (t < this.panicAt + 2800) for (let i = 0; i < this.people; i++) if (this.wake[i] <= t) { this.wake[i] = Infinity; this.warned(i); }
     if (t >= this.sealAt) this.once('seal', 'alert', 'Cordon closed, nobody comes in');
-    if (t >= this.policeAt && !this.marks.has('police') && this.o.police) {
-      this.once('police', 'police', `${this.o.police} police officers go in`);
-      const gates = Array.from({ length: Math.ceil(this.o.police / 6) }, () => { const s = this.pick(this.noises) || { x: 0, y: 0 }, a = this.r() * 6.283, d = 250 + this.r() * 700; return this.w.nodeAt(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d); });
+    if (t >= this.policeAt && !this.marks.has('police') && this.N > this.people) {
+      const men = this.N - this.people; this.once('police', 'police', `${men.toLocaleString('en')} police officers go in`);
+      const gates = Array.from({ length: Math.ceil(men / 6) }, () => { const s = this.pick(this.noises) || { x: 0, y: 0 }, a = this.r() * 6.283, d = 250 + this.r() * 700; return this.w.nodeAt(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d); });
       for (let i = this.people; i < this.N; i++) {
         const g = gates[(i - this.people) / 6 | 0];
         this.goOut(i, g, this.w.nx[g], this.w.ny[g]); this.mode[i] = PATROL; this.aware[i] = 1; this.dest[i] = -1;
@@ -783,7 +824,7 @@ class Sim {
       for (const h of list) if (this.state[h] <= BITTEN && this.bld[h] === b) {
         if (this.o.blind && this.aware[h] && !(this.know[h] & SOUND) && this.over(.003, K)) this.discover(h, SOUND, 'Keeps still and is not found');
         if (!this.aware[h]) { if (this.over(this.unit[h] < 0 ? .08 : .03, K)) this.decide(h); }
-        else if (this.choice[h] === FIGHT) {                                              // goes for a zombie, which can bite back
+        else if (this.bold(h)) {                                              // goes for a zombie, which can bite back
           const z = !this.asleep[h] && this.over(.08 * (.5 + .005 * this.energy[h]), K) ? this.inside[b].find(k => this.state[k] === ZOMBIE) : undefined;
           if (z !== undefined) this.attack(z, h, true, 2 + this.helpers(h));
         }
@@ -827,6 +868,74 @@ class Sim {
     this.post[i] = best.old; return true;
   }
   place2(b) { let n = '', bd = 3600; for (const k of [b.from, b.to].flatMap(v => this.w.doors[v])) { const q = this.w.d.buildings[k]; if (!q.n || !/\d/.test(q.n)) continue; const d = (q.d[1] - b.x) ** 2 + (q.d[2] - b.y) ** 2; if (d < bd) { bd = d; n = q.n; } } return n ? 'near ' + n : 'in a side street'; }
+  /* a street to hold near home, or near where they are: an existing barricade first */
+  findGuard(i) {
+    const w = this.w, B = w.d.buildings, h = this.home[i], v0 = h >= 0 ? B[h].d[0] : this.loc[i] === INSIDE ? B[this.bld[i]].d[0] : this.node[i];
+    const q = [v0], seen = new Set(q), tried = new Set(); let best = null, bs = -Infinity;
+    for (let k = 0; k < q.length && k < 120 && tried.size < 30; k++) {
+      for (const e of w.sitesAt.get(q[k]) || NOBODY) if (!tried.has(e)) { tried.add(e); const c = this.rate(w.sites[e], w.nx[v0], w.ny[v0], 80); if (c && c.score > bs) { bs = c.score; best = c; } }
+      for (let e = w.off[q[k]]; e < w.off[q[k] + 1]; e++) if (!seen.has(w.to[e])) { seen.add(w.to[e]); q.push(w.to[e]); }
+    }
+    if (!best) return false; this.post[i] = this.hold(best); this.guards.add(i); return true;
+  }
+  rate(s, x, y, reach) {              // how good a street is to hold, seen from (x, y) on the side to protect
+    const old = this.wallsBy(s.x, s.y).find(b => b.site === s); if (old ? old.crew >= 6 : this.wallsBy(s.x, s.y).some(b => (b.x - s.x) ** 2 + (b.y - s.y) ** 2 < 225)) return null;
+    const side = (x - s.x) * s.ux + (y - s.y) * s.uy > 0 ? 1 : -1; let out = 0, inn = 0;
+    for (let k = 1; k <= 4; k++) { out += this.zombiesAt(s.x - s.ux * side * 24 * k, s.y - s.uy * side * 24 * k); inn += this.zombiesAt(s.x + s.ux * side * 24 * k, s.y + s.uy * side * 24 * k); }
+    if (inn > out + 2) return null;
+    return { s, old, hold: side > 0 ? s.to : s.from, score: Math.log((out + 1) / (inn + 1)) - Math.hypot(s.x - x, s.y - y) / reach - s.w / 20 + (old ? 2.5 : 0) + this.r() };
+  }
+  hold(c) { let b = c.old; if (!b) this.addWall(b = Object.assign({ site: c.s, s: 0, t: this.t, done: false, safe: c.hold }, c.s)); if (b.hold === undefined) b.hold = c.hold; b.t = Math.max(b.t, this.t + 1800); b.crew = (b.crew || 0) + 1; return b; }
+  guard(i, dt) {                      // at the barricade: builds, repairs, strikes across it
+    const b = this.post[i], cop = this.kind[i] === 3;
+    if (!b || b.s < 0) { this.post[i] = null; if (!cop) { this.note(i, 'The barricade has fallen'); this.mode[i] = TRAVEL; this.act(i); } return; }
+    if (b.s < 100) {
+      b.s = Math.min(100, b.s + .12 * dt * (.5 + .005 * this.energy[i])); this.energy[i] = Math.max(0, this.energy[i] - (cop ? 0 : dt * .002)); if (!b.done) this.emit(b.x, b.y, 45, 15);
+      if (b.s >= 100 && !b.done) { b.done = true; this.wallsBuilt = (this.wallsBuilt || 0) + 1; if (this.wallsBuilt < 6) this.log('home', `Street blocked ${this.place2(b)}`, b.x, b.y); }
+    }
+    b.t = Math.max(b.t, this.t);
+    for (let left = dt; left > 0 && this.loc[i] === STREET; left -= 5) {
+      const h = Math.min(5, left), z = this.foe(b); if (z < 0) return; this.saw[i] = this.t;
+      if (cop) this.emit(this.x[i], this.y[i], 130, 30);
+      if (this.over(cop ? .09 : .008 * this.o.kill / 100 * (.5 + this.brave[i] / 100), h)) { this.destroy(z); this.note(i, 'Kills a zombie over the barricade'); }
+      else if (!cop && this.over(.0012, h)) { this.attack(z, i, false); if (this.state[i] === BITTEN && this.loc[i] === STREET && this.mode[i] !== DOWN) this.act2(i); return; }
+    }
+  }
+  foe(b) {                            // a zombie right at the barricade
+    for (const q of [-9, 0, 9]) for (let z = this.cz ? this.cz[this.cell(b.x + b.ux * q, b.y + b.uy * q)] : -1; z >= 0; z = this.clink[z]) if (this.state[z] === ZOMBIE && this.loc[z] === STREET && (this.x[z] - b.x) ** 2 + (this.y[z] - b.y) ** 2 < 260) return z;
+    return this.focus && this.gw && this.w.cellAt(b.x, b.y) >= 0 ? this.find(this.hz, b.x, b.y, 8) : -1;
+  }
+  crews() {                           // once a minute: who is at which barricade
+    for (const b of this.walls) b.crew = 0;
+    for (const i of this.guards) { const b = this.post[i]; if (this.state[i] > BITTEN || !b || b.s < 0 || (this.kind[i] === 3 ? !this.defend : this.choice[i] !== GUARD)) { this.guards.delete(i); continue; } if (this.kind[i] === 3 || !this.spent(i)) b.crew++; }
+  }
+
+  /* ---------------- police ---------------- */
+  command() {                         // every ten minutes: hunt, or protect where many people are safe?
+    let alive = 0; for (let i = this.people; i < this.N; i++) if (this.state[i] <= BITTEN && this.loc[i] === STREET) alive++;
+    const Z = this.count[ZOMBIE]; if (!alive) return;
+    if (!this.defend && Z > this.o.outnumber * alive) { this.defend = true; this.log('police', 'Too many zombies: the police stop hunting and go to protect the areas with most people'); }
+    else if (this.defend && Z < this.o.outnumber * alive / 2) { this.defend = false; this.squads.length = 0; for (let i = this.people; i < this.N; i++) { this.post[i] = null; this.calm[i] = 0; } this.log('police', 'The police go hunting again'); }
+    if (!this.defend) return;
+    const w = this.w, B = w.d.buildings, zn = w.zoneNodes.length, folk = new Float32Array(zn), bad = new Float32Array(zn), busy = new Uint8Array(zn);
+    for (const b of this.zoneB) { const z = w.zone[B[b].d[0]]; folk[z] += this.hIn[b]; bad[z] += this.zIn[b]; }
+    for (const i of this.street) if (this.state[i] === ZOMBIE) bad[w.zone[this.node[i]]]++;
+    if (!this.zoneSites) { this.zoneSites = Array.from({ length: zn }, () => []); w.sites.forEach(s => this.zoneSites[w.zone[s.from]].push(s)); }
+    for (const q of this.squads) if (q) busy[q.zone]++;
+    for (let k = 0; this.people + k * 6 < this.N; k++) {
+      const men = []; for (let i = this.people + k * 6; i < Math.min(this.N, this.people + k * 6 + 6); i++) if (this.state[i] === HUMAN && this.loc[i] === STREET) men.push(i);
+      const q = this.squads[k]; if (!men.length) { if (q) { busy[q.zone]--; this.squads[k] = null; } continue; }
+      if (q && q.post.s >= 0 && bad[q.zone] < folk[q.zone]) continue;
+      if (q) busy[q.zone]--;
+      const x = this.x[men[0]], y = this.y[men[0]]; let zone = -1, zs = 0;
+      for (let z = 0; z < zn; z++) if (this.zoneSites[z].length) { const v = folk[z] * Math.exp(-4 * bad[z] / (folk[z] + 1) - Math.hypot(w.mid[z][0] - x, w.mid[z][1] - y) / 2500) / (1 + busy[z] * .4); if (v > zs) { zs = v; zone = z; } }
+      this.squads[k] = null; if (zone < 0) { for (const i of men) this.post[i] = null; continue; }
+      const [mx, my] = w.mid[zone]; let best = null; for (let n = 0; n < 50; n++) { const c = this.rate(this.pick(this.zoneSites[zone]), mx, my, -400); if (c && (!best || c.score > best.score)) best = c; }      // the outer streets of the area
+      if (!best) continue;
+      busy[zone]++; const post = this.hold(best); post.t = this.t + 3600; this.squads[k] = { zone, post }; for (const i of men) { this.post[i] = post; this.calm[i] = 0; this.guards.add(i); }
+      this.once('protect', 'police', `Police protect the area ${this.place2(post).replace(/^on |^at |^near /, 'around ')}, ${Math.round(folk[zone]).toLocaleString('en')} people indoors`, post.x, post.y);
+    }
+  }
   work(i, dt) {                       // piling up cars, bins and furniture
     const b = this.post[i];
     if (!b || b.s < 0 || (this.energy[i] < 20 && !this.forced[i])) { this.post[i] = null; this.mode[i] = TRAVEL; this.choice[i] = HIDE; this.forced[i] = 0; return this.act(i); }
@@ -863,7 +972,7 @@ class Sim {
     if (b.s <= 0) { b.s = -1; this.dropWall(b); }
   }
   nodeNear(i) {                       // the closest node on this side of any barricade
-    const w = this.w, x = this.x[i], y = this.y[i], n = w.nodeAt(x, y);
+    const w = this.w, x = this.x[i], y = this.y[i], n = this.here(i);
     if (!this.walls.length || !this.wallOn(x, y, w.nx[n], w.ny[n])) return n;
     let best = n, bd = Infinity;
     for (let e = w.off[n]; e < w.off[n + 1]; e++) { const m = w.to[e], d = (w.nx[m] - x) ** 2 + (w.ny[m] - y) ** 2; if (d < bd && !this.wallOn(x, y, w.nx[m], w.ny[m])) { bd = d; best = m; } }
@@ -1017,7 +1126,7 @@ class Sim {
   }
   swap(i, f) {                        // crossing between the two levels
     this.fine[i] = f; this.stuck[i] = 0; this.debt[i] = 0;
-    this.node[i] = this.next[i] = this.step1[i] = this.state[i] === ZOMBIE ? this.nodeNear(i) : this.w.nodeAt(this.x[i], this.y[i]);
+    this.node[i] = this.next[i] = this.step1[i] = this.state[i] === ZOMBIE ? this.nodeNear(i) : this.here(i);
     this.px[i] = this.x[i]; this.py[i] = this.y[i];
     if (this.mode[i] === CHASE) { this.mode[i] = WANDER; this.target[i] = -1; }
     if (this.mode[i] === LOOK) this.mode[i] = TRAVEL;
@@ -1031,8 +1140,8 @@ class Sim {
     if (prey) {                       // someone in reach? close in; the encounter is settled on the person's turn
       const x = this.x[i], y = this.y[i], c = this.cell(x, y);
       let h = this.cp[c];
-      while (h >= 0 && (!this.prey(h) || this.loc[h] !== STREET)) h = this.clink[h];
-      if (h >= 0 && this.r() < this.noticed(h, i, this.aware[h] && this.choice[h] !== FIGHT)) { this.stim[i] = this.t; if (this.wait[i] < this.t + 1 || this.mode[i] === WANDER) { this.wait[i] = 0; const b = this.walls.length ? this.wallOn(x, y, this.x[h], this.y[h]) : null; if (b) { this.batter(b, dt * .2); return; } if (this.r() < .6) { this.node[i] = this.next[i] = this.node[h]; this.place(i); } return; } }
+      while (h >= 0 && (!this.prey(h) || this.loc[h] !== STREET || this.apart(i, h))) h = this.clink[h];
+      if (h >= 0 && this.r() < this.noticed(h, i, this.aware[h] && !this.bold(h))) { this.stim[i] = this.t; if (this.wait[i] < this.t + 1 || this.mode[i] === WANDER) { this.wait[i] = 0; const b = this.walls.length ? this.wallOn(x, y, this.x[h], this.y[h]) : null; if (b) { this.batter(b, dt * .2); return; } if (this.r() < .6) { this.node[i] = this.next[i] = this.node[h]; this.place(i); } return; } }
     }
     if (this.wait[i] > this.t) return;
     let left = dt - this.debt[i], v = .55 + this.speed[i] * .3;
@@ -1052,14 +1161,14 @@ class Sim {
   meet(i, s) {
     const c = this.cell(this.x[i], this.y[i]);
     let z = this.cz[c], n = 0, first = -1;
-    for (; z >= 0; z = this.clink[z]) if (this.state[z] === ZOMBIE && this.loc[z] === STREET && !(this.walls.length && this.wallOn(this.x[i], this.y[i], this.x[z], this.y[z]))) { n++; if (first < 0 || this.r() < 1 / n) first = z; if (n > 7) break; }
+    for (; z >= 0; z = this.clink[z]) if (this.state[z] === ZOMBIE && this.loc[z] === STREET && !this.apart(i, z) && !(this.walls.length && this.wallOn(this.x[i], this.y[i], this.x[z], this.y[z]))) { n++; if (first < 0 || this.r() < 1 / n) first = z; if (n > 7) break; }
     if (!n) return false;
     this.saw[i] = this.t;
     if (!this.aware[i] && this.over(this.sight(.12), s)) {                      // stops to look, and usually understands
       if (this.r() * 100 < this.o.curious) { s += 14; this.note(i, 'Sees something strange, goes closer to look'); }
       if (this.r() < .6) { this.note(i, 'Now knows'); this.decide(i); if (this.loc[i] !== STREET) return true; }
     }
-    const c5 = this.choice[i] === FIGHT, run = this.aware[i] && this.r() * 100 < this.o.flee * (c5 ? .4 : 1), pace = run ? .85 * Math.sqrt(this.chaseSpeed(first) / this.sprint(i)) : 2;
+    const c5 = this.bold(i), run = this.aware[i] && this.r() * 100 < this.nerves(i), pace = run ? .85 * Math.sqrt(this.chaseSpeed(first) / this.sprint(i)) : 2;
     if (c5 && !run && this.over(.005 * this.o.kill / 100, s)) { this.destroy(first); this.note(i, 'Kills a zombie'); return false; }
     if (this.aware[i] && this.isBlind(first) && this.over(.004, s)) this.discover(i, SOUND, 'Notices that a zombie cannot see them');
     if (run && !(this.know[i] & SOUND && this.isBlind(first))) { this.energy[i] = Math.max(0, this.energy[i] - s * .02); this.emit(this.x[i], this.y[i], 30, 10); }
@@ -1085,6 +1194,7 @@ class Sim {
     }
     if (this.mode[i] === PLATFORM) { if (this.zombiesAt(this.x[i], this.y[i])) this.meet(i, dt); return; }
     if (this.mode[i] === WORK) { if (!this.meet(i, dt) && this.loc[i] === STREET && this.mode[i] === WORK) this.work(i, dt); return; }
+    if (this.mode[i] === MAN) { if (!this.meet(i, dt) && this.loc[i] === STREET && this.mode[i] === MAN) this.guard(i, dt); return; }
     if (this.mode[i] === ROAM) return this.cRoam(i, dt);
     let left = dt - this.debt[i];
     if (left <= 0) { this.debt[i] = -left; this.meet(i, dt); return; }                  // still shaking off a zombie
@@ -1130,6 +1240,7 @@ class Sim {
     return best;
   }
   hunt(i) {                           // where an officer heads next
+    if (this.defend && this.post[i] && this.post[i].s >= 0) { this.dest[i] = this.post[i].hold; return; }
     if (this.calm[i] >= this.t && this.dest[i] >= 0 && this.node[i] !== this.dest[i]) return;
     this.calm[i] = this.t + 90;
     let goal = -1, gd = Infinity;
@@ -1141,20 +1252,22 @@ class Sim {
     }
     this.dest[i] = goal >= 0 ? this.w.nodeAt(this.x[goal], this.y[goal]) : this.pick(this.w.zoneNodes[this.w.zone[this.node[i]]]);
   }
+  posted(i) { const b = this.defend && this.post[i]; return b && b.s >= 0 && this.node[i] === b.hold; }
   cOfficer(i, dt) {
     const w = this.w; let left = dt;
     while (left > 0) {
       const c = this.cell(this.x[i], this.y[i]); let z = this.cz[c], n = 0;
       while (z >= 0 && (this.state[z] !== ZOMBIE || this.loc[z] !== STREET)) z = this.clink[z];
-      if (z >= 0) {                                              // stands and shoots
+      if (z >= 0) { const safe = this.walls.length && this.wallOn(this.x[i], this.y[i], this.x[z], this.y[z]);                      // stands and shoots
         for (let k = z; k >= 0; k = this.clink[k]) if (this.state[k] === ZOMBIE) n++;
         left -= 5;
         this.emit(this.x[i], this.y[i], 130, 30);
         if (this.over(.09, 5)) this.destroy(z);
-        else if (this.r() < 1 - Math.exp(-CATCH * .6 * Math.min(8, n) * 5)) { if (this.attack(z, i, false)) return; }
+        else if (!safe && this.r() < 1 - Math.exp(-CATCH * .6 * Math.min(8, n) * 5)) { if (this.attack(z, i, false)) return; }
         continue;
       }
-      this.hunt(i); left -= Math.max(.5, this.hop(i, w.step(this.node[i], this.dest[i])) / this.speed[i]);
+      this.hunt(i); if (this.posted(i)) { this.guard(i, left); break; }
+      left -= Math.max(.5, this.hop(i, w.step(this.node[i], this.dest[i])) / this.speed[i]);
       this.x[i] = w.nx[this.node[i]]; this.y[i] = w.ny[this.node[i]];
     }
     this.place(i);
@@ -1169,7 +1282,7 @@ class Sim {
       this.px[i] = this.x[i]; this.py[i] = this.y[i];
       const looking = this.mode[i] === LOOK;
       if (this.state[i] === ZOMBIE) this.zombie(i);
-      else if (this.mode[i] === DOWN) { if (this.wait[i] < this.t) { this.mode[i] = LINGER; this.node[i] = this.next[i] = this.w.nodeAt(this.x[i], this.y[i]); } }   // gets up, heads for shelter
+      else if (this.mode[i] === DOWN) { if (this.wait[i] < this.t) { this.mode[i] = LINGER; this.node[i] = this.next[i] = this.here(i); } }   // gets up, heads for shelter
       else if (this.kind[i] === 3) this.officer(i);
       else this.person(i);
       if (!looking && (this.x[i] !== this.px[i] || this.y[i] !== this.py[i])) this.head[i] = Math.atan2(this.y[i] - this.py[i], this.x[i] - this.px[i]);
@@ -1235,7 +1348,7 @@ class Sim {
     if ((i + t) % 2 === 0) {
       const z = this.see(i, this.hz, this.sight(45), 5);
       if (z >= 0) {
-        if (this.aware[i]) { if (!this.walls.length || !this.wallOn(this.x[i], this.y[i], this.x[z], this.y[z]) || (this.x[z] - this.x[i]) ** 2 + (this.y[z] - this.y[i]) ** 2 < 25) if (this.mode[i] !== WORK || (this.x[z] - this.x[i]) ** 2 + (this.y[z] - this.y[i]) ** 2 < 400) this.alarmed(i, z); }      // calm behind a barricade
+        if (this.aware[i]) { if (!this.walls.length || !this.wallOn(this.x[i], this.y[i], this.x[z], this.y[z]) || (this.x[z] - this.x[i]) ** 2 + (this.y[z] - this.y[i]) ** 2 < 25) if ((this.mode[i] !== WORK && this.mode[i] !== MAN) || (this.x[z] - this.x[i]) ** 2 + (this.y[z] - this.y[i]) ** 2 < 400) this.alarmed(i, z); }      // calm behind a barricade
         else if (this.mode[i] !== LOOK && this.nerve[i] < t) {
           this.nerve[i] = t + 40;
           if (this.r() * 100 < this.o.curious) { this.mode[i] = LOOK; this.target[i] = z; this.calm[i] = t + 25 + this.r() * 25; this.note(i, 'Sees something strange, goes closer to look'); }
@@ -1260,13 +1373,14 @@ class Sim {
       }
       if (t > this.calm[i]) {
         this.mode[i] = TRAVEL;
-        this.node[i] = this.next[i] = w.nodeAt(this.x[i], this.y[i]);
+        this.node[i] = this.next[i] = this.here(i);
         if (!this.choice[i] || (!this.forced[i] && !this.errand[i] && this.state[i] === HUMAN && this.r() < .15)) this.decide(i); else this.act(i);
       }
       return;
     }
     if (this.mode[i] === PLATFORM) return;
     if (this.mode[i] === WORK) return this.work(i, 1);
+    if (this.mode[i] === MAN) return this.guard(i, 1);
     if (this.mode[i] === ROAM) return this.roam(i);
     if (this.aware[i] && this.mode[i] === LINGER) this.act2(i);
     if (this.loc[i] !== STREET) return;
@@ -1294,7 +1408,7 @@ class Sim {
     let best = -1, bd = range * range;
     for (let j = j0; j <= j1; j++) for (let k = i0; k <= i1; k++) for (let o = head[j * this.gw + k]; o >= 0; o = this.link[o]) {
       const dx = this.x[o] - x, dy = this.y[o] - y, d = dx * dx + dy * dy;
-      if (d >= bd || this.loc[o] !== STREET || o === i || (hunts && !this.prey(o))) continue;
+      if (d >= bd || this.loc[o] !== STREET || o === i || this.apart(i, o) || (hunts && !this.prey(o))) continue;
       if (d > ear * ear && dx * hx + dy * hy < .42 * Math.sqrt(d)) continue;
       if (this.w.sees(x, y, this.x[o], this.y[o])) { bd = d; best = o; }
     }
@@ -1318,13 +1432,13 @@ class Sim {
     if (!this.choice[i]) { this.decide(i); if (this.loc[i] !== STREET) return; }
     if (this.mode[i] === FLEE) { this.target[i] = z; this.calm[i] = t + 20; return; }
     if (this.nerve[i] > t) return;                                // already decided to stand their ground
-    if (this.r() * 100 < this.o.flee * (this.choice[i] === FIGHT ? .4 : 1)) {
+    if (this.r() * 100 < this.nerves(i)) {
       this.mode[i] = FLEE; this.target[i] = z; this.calm[i] = t + 20; this.stamina[i] = this.wind(i);
       this.sneak[i] = this.know[i] & SOUND && this.isBlind(z) ? 1 : 0;                 // slips away instead of running
-      this.node[i] = this.w.nodeAt(this.x[i], this.y[i]); this.away(i, z);
+      this.node[i] = this.here(i); this.away(i, z);
     } else this.nerve[i] = t + 12;
   }
-  realise(i, z, why) { this.note(i, why); this.nerve[i] = 0; this.mode[i] = TRAVEL; this.node[i] = this.next[i] = this.w.nodeAt(this.x[i], this.y[i]); this.decide(i); if (this.loc[i] === STREET) this.alarmed(i, z); }
+  realise(i, z, why) { this.note(i, why); this.nerve[i] = 0; this.mode[i] = TRAVEL; this.node[i] = this.next[i] = this.here(i); this.decide(i); if (this.loc[i] === STREET) this.alarmed(i, z); }
   look(i) {                           // does not know: watches from what seems a safe distance
     const z = this.target[i], t = this.t, gone = z < 0 || this.state[z] !== ZOMBIE || this.loc[z] !== STREET;
     if (!gone) {
@@ -1338,7 +1452,7 @@ class Sim {
         this.head[i] = Math.atan2(dy, dx); return;
       }
     }
-    this.mode[i] = TRAVEL; this.nerve[i] = t + 60; this.node[i] = this.next[i] = this.w.nodeAt(this.x[i], this.y[i]);      // shrugs and walks on
+    this.mode[i] = TRAVEL; this.nerve[i] = t + 60; this.node[i] = this.next[i] = this.here(i);      // shrugs and walks on
   }
   roam(i) {                           // fighters hunt, warners go door to door
     const c = this.choice[i], w = this.w;
@@ -1346,7 +1460,7 @@ class Sim {
     if (c === FIGHT) {
       const z = this.find(this.hz, this.x[i], this.y[i], 30);
       if (z >= 0) {
-        this.saw[i] = this.t; this.node[i] = this.next[i] = w.nodeAt(this.x[i], this.y[i]);
+        this.saw[i] = this.t; this.node[i] = this.next[i] = this.here(i);
         if ((this.x[z] - this.x[i]) ** 2 + (this.y[z] - this.y[i]) ** 2 > 3) this.move(i, this.x[z], this.y[z], 1.9);
         else if (this.r() < .025 * this.o.kill / 100) { this.destroy(z); this.note(i, 'Kills a zombie'); }
         return;
@@ -1404,9 +1518,9 @@ class Sim {
       this.move(i, this.x[h], this.y[h], this.chaseSpeed(i) * (.85 + this.speed[i] * .11));
       if ((this.x[h] - this.x[i]) ** 2 + (this.y[h] - this.y[i]) ** 2 < 2.6 && this.r() < .4 && !(this.walls.length && this.wallOn(this.x[i], this.y[i], this.x[h], this.y[h]))) {
         if (!this.attack(i, h, false) && this.state[i] === ZOMBIE && this.kind[h] !== 3) {
-          if (this.choice[h] === FIGHT) { this.act(h); return; }
+          if (this.bold(h)) { if (this.mode[h] !== MAN) this.act(h); return; }
           this.mode[h] = FLEE; this.sneak[h] = 0; this.aware[h] = 1; this.plan[h] = null; this.target[h] = i; this.calm[h] = t + 20;
-          this.node[h] = w.nodeAt(this.x[h], this.y[h]); this.away(h, i);
+          this.node[h] = this.here(h); this.away(h, i);
         }
       }
       return;
@@ -1421,13 +1535,14 @@ class Sim {
     if (z >= 0) {
       this.emit(this.x[i], this.y[i], 130, 30);
       if (this.r() < .09) this.destroy(z);
-      if ((this.x[z] - this.x[i]) ** 2 + (this.y[z] - this.y[i]) ** 2 < 49) {
+      if ((this.x[z] - this.x[i]) ** 2 + (this.y[z] - this.y[i]) ** 2 < 49 && !(this.walls.length && this.wallOn(this.x[i], this.y[i], this.x[z], this.y[z]))) {
         const ax = this.x[i] - this.x[z], ay = this.y[i] - this.y[z], l = Math.hypot(ax, ay) || 1;
         this.move(i, this.x[i] + ax / l * 5, this.y[i] + ay / l * 5, 1.9);       // backs off
-        this.node[i] = this.next[i] = w.nodeAt(this.x[i], this.y[i]);
+        this.node[i] = this.next[i] = this.here(i);
       }
       return;
     }
+    if (this.posted(i)) return this.guard(i, 1);
     if (this.walk(i, this.speed[i])) { this.hunt(i); this.next[i] = w.step(this.node[i], this.dest[i]); }
   }
 
@@ -1465,6 +1580,6 @@ const DETOUR = .4, LOSE = 12;            // coarse level: share of moves spent r
 const CATCH = .03;                     // coarse level: chance per second and zombie of being caught, fitted to the detailed level (tests/compare.js)
 
 const World = (typeof module !== 'undefined' && module.exports ? require('./world.js') : root.ZWorld).World;
-const api = { World, Sim, DEFAULTS, DAY, HUMAN, BITTEN, ZOMBIE, DEAD, INSIDE, STREET, AWAY, TRAVEL, LINGER, FLEE, DOWN, WANDER, CHASE, PATROL, ROAM, LOOK, WORK, PLATFORM, ESCAPE, HIDE, GATE, VEHICLE, CHOICES, FACTS, BITE, SOUND, CROWD, FOODWAYS };
+const api = { World, Sim, DEFAULTS, DAY, HUMAN, BITTEN, ZOMBIE, DEAD, INSIDE, STREET, AWAY, TRAVEL, LINGER, FLEE, DOWN, WANDER, CHASE, PATROL, ROAM, LOOK, WORK, PLATFORM, MAN, GUARD, ESCAPE, HIDE, GATE, VEHICLE, CHOICES, FACTS, BITE, SOUND, CROWD, FOODWAYS };
 if (typeof module !== 'undefined' && module.exports) { module.exports = api; require('./traffic.js'); } else root.ZSim = api;
 })(typeof self !== 'undefined' ? self : this);

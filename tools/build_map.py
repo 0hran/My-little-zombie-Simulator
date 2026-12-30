@@ -9,6 +9,7 @@ flats. The assumptions are the constants below.
     pip install numpy shapely
     python tools/build_map.py <raw-dir> data/nice.json
 """
+import heapq
 import json
 import math
 import re
@@ -19,7 +20,7 @@ from collections import Counter, defaultdict
 import numpy as np
 import shapely
 from shapely.geometry import LineString, Point, Polygon, box, shape
-from shapely.ops import unary_union
+from shapely.ops import substring, unary_union
 from shapely.strtree import STRtree
 
 T0 = time.time()
@@ -244,48 +245,151 @@ def node(x, y):
     return index[k]
 
 
-def edge(a, b, cls, way):                 # way: 0 both directions, 1 only a -> b (for cars)
+def edge(a, b, cls, way, lvl=0):          # way: 0 both directions, 1 only a -> b (for cars); lvl: above or below the ground
     if a == b:
         return
     k, w = ((a, b), way) if a < b else ((b, a), 2 if way == 1 else way)
     if k not in edges or cls < edges[k][0]:
-        edges[k] = (cls, w)
+        edges[k] = (cls, w, lvl)
 
 
-rail, tram = [], []
+def covers(r, u):
+    b = r.get("between")
+    return not b or b[0] <= u <= b[1]
+
+
+def parts(g, p):
+    """cut a line where it becomes a bridge or a tunnel: (piece, level, middle), level 0 = on the ground"""
+    flags, levels = (p.get("road_flags") or []) + (p.get("rail_flags") or []), p.get("level_rules") or []
+    cuts = sorted({0.0, 1.0, *(v for r in flags + levels + (p.get("access_restrictions") or []) for v in r.get("between") or [])})
+    for a, b in zip(cuts, cuts[1:]):
+        u = (a + b) / 2
+        here = {v for r in flags if covers(r, u) for v in r.get("values") or []}
+        lvl = next((r["value"] for r in levels if covers(r, u)), 0) or 0
+        lvl = min(lvl, -1) if "is_tunnel" in here else max(lvl, 1) if "is_bridge" in here else 0
+        q = substring(g, a, b, normalized=True) if len(cuts) > 2 else g
+        if q.geom_type == "LineString" and q.length > .05:
+            yield q, lvl, u
+
+
+def straight(g):
+    return [x for x in ([g] if g.geom_type == "LineString" else getattr(g, "geoms", [])) if x.geom_type == "LineString" and not x.is_empty]
+
+
+rails, trams, pieces = [], [], []         # pieces: every road and track with its level, whether it is a fast road, and 0 for streets, 1 for tracks
 for g, p in local("segment"):
     if g.geom_type != "LineString" or not g.intersects(AREA):
         continue
     if p["subtype"] == "rail":
-        (tram if p["class"] == "tram" else rail).append(g.intersection(VIEW))
+        for q, lvl, u in parts(g, p):
+            for l in straight(q.intersection(VIEW)):
+                (trams if p["class"] == "tram" else rails).append((l, lvl))
+                pieces.append((l, lvl, 0, 1))
         continue
     if p["subtype"] != "road" or p["class"] not in ROADS:
         continue
     code, walk, drive = ROADS[p["class"]]
-    under = any((r.get("value") or 0) < 0 for r in p.get("level_rules") or []) or any("is_tunnel" in (r.get("values") or []) for r in p.get("road_flags") or [])
-    if under and code > 3:
-        continue
-    if under and walk:
-        walk = 0
-    rules = [r for r in p.get("access_restrictions") or [] if r["access_type"] == "denied" and not r.get("between")]
+    denied = [r for r in p.get("access_restrictions") or [] if r["access_type"] == "denied"]
+    rules = [r for r in denied if not r.get("between")]
     if any(not r.get("when") for r in rules) and not drive:
         continue
     way = 1 if any((r.get("when") or {}).get("heading") == "backward" and not (r["when"].get("mode")) for r in rules) else 0
-    if any((r.get("when") or {}).get("heading") == "forward" and not (r["when"].get("mode")) for r in rules):
-        g, way = g.reverse(), 1
-    if code == 0 and not way:
+    turn = any((r.get("when") or {}).get("heading") == "forward" and not (r["when"].get("mode")) for r in rules)
+    if turn or (code == 0 and not way):
         way = 1
-    cls = code + (20 if under and code > 1 else 0)            # 22, 23: tunnels, for cars only
-    c = g.intersection(AREA)
-    for l in ([c] if c.geom_type == "LineString" else [x for x in getattr(c, "geoms", []) if x.geom_type == "LineString"]):
-        pts = list(l.coords)
-        prev = node(*pts[0])
-        for (ax, ay), (bx, by) in zip(pts, pts[1:]):
-            n = max(1, math.ceil(math.hypot(bx - ax, by - ay) / 17))
-            for k in range(1, n + 1):
-                cur = node(ax + (bx - ax) * k / n, ay + (by - ay) * k / n)
-                edge(prev, cur, cls, way)
-                prev = cur
+    for q, lvl, u in parts(g, p):
+        if lvl < 0 and code == 8:         # underground car parks
+            continue
+        nofoot = any("foot" in ((r.get("when") or {}).get("mode") or []) and covers(r, u) for r in denied)
+        cls = code + (20 if nofoot and 1 < code < 8 else 0)      # 22 to 27: for cars only
+        for l in straight(q.intersection(AREA)):
+            pieces.append((l, lvl, 1 if code < 2 else 0, 0))
+            pts = list(l.reverse().coords if turn else l.coords)
+            prev = node(*pts[0])
+            for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+                n = max(1, math.ceil(math.hypot(bx - ax, by - ay) / 17))
+                for k in range(1, n + 1):
+                    cur = node(ax + (bx - ax) * k / n, ay + (by - ay) * k / n)
+                    edge(prev, cur, cls, way, lvl)
+                    prev = cur
+
+# ---------------------------------------------------------------- bridges
+# The map says which way passes above which, not how high. A bridge that crosses another way, or carries a motorway or
+# expressway, is raised DECK metres above whatever it crosses, with ramps on either side. One that only crosses a river
+# stays level. What passes underneath keeps low, even where a ramp of its own would lift it.
+DECK, RAMP, RAIL_RAMP, KEEP_LOW = 6.0, .08, .05, 1.2
+low = STRtree([p[0] for p in pieces])
+raised, passes = {}, {0: [], 1: []}       # height by piece; points where a street (0) or a track (1) goes under a bridge
+for i in sorted((k for k, p in enumerate(pieces) if p[1] > 0), key=lambda k: pieces[k][1]):
+    l, lvl, fast, _ = pieces[i]
+    under = [int(k) for k in low.query(l, predicate="intersects") if 0 <= pieces[k][1] < lvl and l.crosses(pieces[k][0])]
+    if not under and not fast:
+        continue
+    raised[i] = DECK + max((raised.get(k, 0) for k in under), default=0)
+    for k in under:
+        if k not in raised:
+            c = shapely.intersection(l, pieces[k][0])
+            passes[pieces[k][3]] += [(q, pieces[k][0]) for q in getattr(c, "geoms", [c]) if q.geom_type == "Point"]
+
+
+def heights(pos, adj, slope, kind):
+    """height of every node: the decks, and ramps down from them along the network"""
+    t, h, q = STRtree(shapely.points(pos)), {}, []
+    for i, z in raised.items():
+        if pieces[i][3] == kind:
+            for k in t.query(pieces[i][0], predicate="dwithin", distance=.12):
+                if k in adj and z > h.get(k, 0):
+                    h[k] = z
+                    q.append((-z, int(k)))
+    deck, cap = set(h), {}
+    for c, l in passes[kind]:
+        for k in t.query(c, predicate="dwithin", distance=14):
+            if k not in deck and l.distance(Point(pos[k])) < .12:
+                cap[int(k)] = KEEP_LOW
+    heapq.heapify(q)
+    while q:
+        z, v = heapq.heappop(q)
+        if -z < h[v]:
+            continue
+        for w, under in adj[v]:
+            u = min(cap.get(w, 99), -z - math.hypot(pos[v][0] - pos[w][0], pos[v][1] - pos[w][1]) * slope)
+            if not under and u > .15 and u > h.get(w, 0):
+                h[w] = u
+                heapq.heappush(q, (-u, w))
+    return h
+
+
+pos, adj = np.array(nodes) / 10, defaultdict(list)
+for (a, b), (c, w, lvl) in edges.items():
+    adj[a].append((b, lvl < 0))
+    adj[b].append((a, lvl < 0))
+high = heights(pos, adj, RAMP, 0)
+deep = {v for v, l in adj.items() if all(u for _, u in l)}
+
+
+def track(ls):
+    """tracks on the ground, on ramps and on bridges, with a height for every point; and those in tunnels"""
+    at, net, runs = {}, defaultdict(list), []
+    for l, lvl in ls:
+        if lvl < 0 or l.length < 3:
+            continue
+        l = l.simplify(.4)
+        if lvl or any(l.dwithin(d, 160) for d in near_rail):
+            l = shapely.segmentize(l, 20)
+        ids = [at.setdefault((dm(x), dm(y)), len(at)) for x, y in l.coords]
+        for a, b in zip(ids, ids[1:]):
+            net[a].append((b, 0))
+            net[b].append((a, 0))
+        runs.append((l, ids, lvl))
+    h = heights(np.array(list(at)) / 10, net, RAIL_RAMP, 1)
+    return ([ring(LineString(list(l.coords) + [(0, 0)])) for l, _, _ in runs], [[round(h.get(k, 0) * 10) for k in ids] if any(k in h for k in ids) else 0 for _, ids, _ in runs],
+            [k for k, r in enumerate(runs) if r[2]], [ring(LineString(list(l.simplify(.4).coords) + [(0, 0)])) for l, lvl in ls if lvl < 0 and l.length > 3])
+
+
+near_rail = [pieces[i][0] for i in raised if pieces[i][3] == 1]
+shapely.prepare(near_rail)
+rail, tram = track(rails), track(trams)
+say("raised bridges", len(raised), "raised street nodes", len(high), "tunnel nodes", len(deep), "raised tracks", sum(1 for z in rail[1] if z))
 road_nodes = len(nodes)
 say("street nodes", road_nodes, "edges", len(edges))
 
@@ -311,7 +415,7 @@ for g in polys(unary_union(opens).intersection(AREA).difference(blocked)):
         for d in ((i + 1, j), (i + o, j + 1), (i - 1 + o, j + 1)):
             if d in ids and g.contains(LineString([np.array(nodes[a]) / 10, np.array(nodes[ids[d]]) / 10])):
                 edge(a, ids[d], OPEN, 0)
-walk_nodes = sorted({v for (a, b), (c, _) in edges.items() if 1 < c < OPEN for v in (a, b)})
+walk_nodes = sorted({v for (a, b), (c, _, lvl) in edges.items() if 1 < c < OPEN and not lvl for v in (a, b) if v not in high})
 pts = shapely.points(np.array([nodes[i] for i in walk_nodes]) / 10)
 rt = STRtree(pts)
 shapely.prepare(blocked)
@@ -326,7 +430,7 @@ walkable = lambda c: 1 < c <= OPEN
 
 def biggest(ok):
     adj = defaultdict(list)
-    for (a, b), (c, _) in edges.items():
+    for (a, b), (c, _, _) in edges.items():
         if ok(c):
             adj[a].append(b)
             adj[b].append(a)
@@ -357,7 +461,9 @@ for a, b in edges:                        # number the nodes along the streets, 
             new[v] = len(order)
             order.append(v)
 N = np.array([nodes[v] for v in order])
-E = sorted((min(new[a], new[b]), max(new[a], new[b]), c, w if new[a] < new[b] else {0: 0, 1: 2, 2: 1}[w]) for (a, b), (c, w) in edges.items())
+E = sorted((min(new[a], new[b]), max(new[a], new[b]), c, w if new[a] < new[b] else {0: 0, 1: 2, 2: 1}[w], lvl) for (a, b), (c, w, lvl) in edges.items())
+Z = sorted([(new[v], round(z * 10)) for v, z in high.items() if v in new] + [(new[v], -50) for v in deep if v in new])
+off_ground = {v for v, _ in Z}
 foot = {new[v] for v in onfoot if v in new}
 edge_line = AREA.exterior
 gates = [i for i in range(len(N)) if edge_line.distance(Point(N[i] / 10)) < .6]
@@ -367,13 +473,13 @@ say("nodes", len(N), "edges", len(E), "gates", len(gates))
 inside = built.buffer(-0.5)
 shapely.prepare(inside)
 P = shapely.points(N / 10)
-door_ids = [i for i in range(len(N)) if i in foot and not inside.contains(P[i])]
+door_ids = [i for i in range(len(N)) if i in foot and i not in off_ground and not inside.contains(P[i])]
 dt = STRtree([P[i] for i in door_ids])
 doors = [door_ids[int(k)] for k in dt.query_nearest(bgeo, all_matches=False)[1]]
 say("doors")
 sites = []
 rays = []
-cand = [(a, b) for a, b, c, w in E if walkable(c) and c != OPEN]
+cand = [(a, b) for a, b, c, w, lvl in E if walkable(c) and c != OPEN and not lvl and a not in off_ground and b not in off_ground]
 for a, b in cand:
     (ax, ay), (bx, by) = N[a] / 10, N[b] / 10
     l = math.hypot(bx - ax, by - ay) or 1
@@ -393,15 +499,6 @@ say("sites where a street can be blocked", len(sites))
 # ---------------------------------------------------------------- write
 def flat(g, tol, area):
     return [[ring(p.exterior)] + [ring(h) for h in p.interiors if Polygon(h).area > area] for p in polys(shapely.make_valid(g.simplify(tol))) if p.area >= area]
-
-
-def lines(ls):
-    res = []
-    for g in ls:
-        for l in ([g] if g.geom_type == "LineString" else getattr(g, "geoms", [])):
-            if l.geom_type == "LineString" and l.length > 3:
-                res.append(ring(LineString(list(l.simplify(.4).coords) + [(0, 0)])))
-    return res
 
 
 names, nidx, blist = [], {}, []
@@ -434,10 +531,12 @@ data = dict(
     layers=dict(sea=flat(sea, 1.5, 200), beach=flat(unary_union(layers["beach"]).difference(sea), .5, 60), green=flat(green, 1.2, 60),
                 massena=flat(massena, .2, 1), paved=flat(unary_union(layers["paved"]).difference(massena).difference(sea), .4, 30),
                 water=flat(unary_union(layers["water"]).difference(sea), .5, 20)),
-    rail=lines(rail), tram=lines(tram),
+    rail=rail, tram=tram,              # each: lines, their heights, which are bridges, tunnels
     trees=[deltas([t[0] for t in trees]), deltas([t[1] for t in trees]), [k for k, t in enumerate(trees) if t[2]]], artworks=artworks,
     nodes=[deltas(N[:, 0]), deltas(N[:, 1])],
-    edges=[deltas([e[0] for e in E]), [e[1] - e[0] for e in E], [e[2] for e in E], [k for k, e in enumerate(E) if e[3] == 1], [k for k, e in enumerate(E) if e[3] == 2]],
+    edges=[deltas([e[0] for e in E]), [e[1] - e[0] for e in E], [e[2] for e in E], [k for k, e in enumerate(E) if e[3] == 1], [k for k, e in enumerate(E) if e[3] == 2],
+           [k for k, e in enumerate(E) if e[4] > 0], [k for k, e in enumerate(E) if e[4] < 0]],
+    heights=[deltas([v for v, _ in Z]), [z for _, z in Z]],
     gates=gates, spots=sorted({new[v] for v in spots if v in new and new[v] in foot}),
     sites=[deltas([s[0] for s in sites]), [s[1] - s[0] for s in sites], [s[2] for s in sites], [s[3] for s in sites]],
     schools=[i for i, p in enumerate(bprops) if name(p) and SCHOOL.search(name(p)) and not re.search("ancien", name(p), re.I)],

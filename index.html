@@ -26,6 +26,13 @@
       <span class="tag">3D: <b id="where">Masséna</b></span>
       <select id="area" aria-label="Switch the 3D view to another area"></select>
       <button id="fp" aria-pressed="true" hidden></button>
+      <span class="tag" id="hint" hidden></span>
+    </div>
+    <div id="begin" hidden>
+      <h2>Where does the outbreak start?</h2>
+      <div id="beginb" class="opts">
+        <button data-at="massena">Place Masséna</button><button data-at="station">Train station (Gare Thiers)</button><button data-at="airport">Airport</button><button data-at="person">Choose a person</button>
+      </div>
     </div>
     <aside id="bld" hidden></aside>
   </section>
@@ -46,6 +53,7 @@
     <button id="half">Skip 1 hour</button>
     <button id="nextev">Next event</button>
     <label class="turn" for="incub">Bitten turn after <select id="incub"><option value="0.1667">10 seconds</option><option value="0.5">30 seconds</option><option value="1" selected>1 minute</option><option value="5">5 minutes</option><option value="20">20 minutes</option><option value="60">1 hour</option><option value="180">3 hours</option><option value="360">6 hours</option><option value="720">12 hours</option><option value="1440">1 day</option><option value="4320">3 days</option></select></label>
+    <button id="virus" aria-pressed="false">Give someone the virus</button>
     <span class="grow"></span>
     <button id="lowb" aria-expanded="true" aria-controls="cast chart">Hide lower panels</button>
     <button id="tableb">Log and figures</button>
@@ -58,7 +66,7 @@
 <dialog id="setd">
   <form id="form">
     <h2>Set up the outbreak</h2>
-    <p id="origin"></p>
+    <p>After restarting you choose where it starts, or who has the virus first.</p>
     <label>Chasing speed when they can’t run <output id="o-speed"></output><input id="speed" type="range" min="0.8" max="4" step="0.1"></label>
     <label>Zombies’ eyes <select id="blind"><option value="1">all blind, hunt by sound alone</option><option value="2">some are blind</option><option value="3">some are blind, then all go blind</option><option value="0">all can see and hear</option></select></label>
     <label id="l-blindp">Chance that a zombie is blind <output id="o-blindp"></output><input id="blindp" type="range" min="0" max="100" step="5"></label>
@@ -66,10 +74,12 @@
     <label>How easily people kill zombies <output id="o-kill"></output><input id="kill" type="range" min="0" max="500" step="10"></label>
     <label>Average fitness (cardio) <output id="o-cardio"></output><input id="cardio" type="range" min="10" max="90" step="1"></label>
     <label>Average trust in strangers <output id="o-trust"></output><input id="trust" type="range" min="0" max="100" step="1"></label>
+    <label>Average bravery: from the second day the brave go out, the others stay hidden <output id="o-bravery"></output><input id="bravery" type="range" min="0" max="100" step="1"></label>
     <label>Food at home at the start <output id="o-pantry"></output><input id="pantry" type="range" min="1" max="60" step="1"></label>
     <label>People who know: run when they see a zombie <output id="o-flee"></output><input id="flee" type="range" min="0" max="100" step="1"></label>
     <label>People who don’t know: go closer to look <output id="o-curious"></output><input id="curious" type="range" min="0" max="100" step="1"></label>
-    <label>Police officers, if they respond <output id="o-police"></output><input id="police" type="range" min="0" max="3000" step="50"></label>
+    <label>Police officers, sent once the whole city knows <output id="o-police"></output><input id="police" type="range" min="0" max="3000" step="50"></label>
+    <label>Police stop hunting and protect people when zombies outnumber them <output id="o-outnumber"></output><input id="outnumber" type="range" min="1" max="50" step="1"></label>
     <h3>When the whole city knows</h3>
     <label>Everyone knows after this many people are bitten <output id="o-alarm"></output><input id="alarm" type="range" min="10" max="5000" step="10"></label>
     <label>Households that try to leave the city (the others mostly hide at home) <output id="o-exodus"></output><input id="exodus" type="range" min="0" max="100" step="5"></label>
@@ -81,7 +91,7 @@
     <h3>What people do when food runs out</h3>
     <div id="mixf" class="mix"></div>
     <label>Bitten people who reveal it and hide alone (the others hide it among people) <output id="o-iso"></output><input id="iso" type="range" min="0" max="100" step="1"></label>
-    <label class="row"><input id="alert" type="checkbox"> Authorities respond: police, and nobody gets in any more</label>
+    <label class="row"><input id="alert" type="checkbox"> The authorities close the city: nobody gets in any more</label>
     <label>People simulated <select id="density"><option value="100">everyone, about 420,000</option><option value="50">1 in 2</option><option value="25">1 in 4, for phones and slower computers</option><option value="10">1 in 10</option></select></label>
     <label>Length <select id="days"><option value="1">1 day</option><option value="7">1 week</option><option value="30">1 month</option><option value="90">3 months</option><option value="365">1 year</option></select></label>
     <label>New zombies can run for <select id="run"><option value="0">never</option><option value="0.0416667">their first hour</option><option value="1">their first day</option><option value="7">their first week</option><option value="9999">always</option></select></label>
@@ -95,7 +105,9 @@
   <h2>What happened</h2><ol id="log"></ol>
   <h2>Food</h2><p id="foodlog"></p><h2>Figures over time</h2><div class="scroll"><table id="table"></table></div>
   <h2>How it is modelled</h2>
-  <p>Building outlines, heights, streets and trees come from OpenStreetMap through Overture Maps. OpenStreetMap does not list flats, so the number per building is estimated from footprint, floors and an average flat of 62 m². Buildings with no use tag that look like housing are counted as housing. Each person who sees a zombie, hears a warning or shares a building with one weighs what to do (hide at home, hide nearby, barricade, block a street, flee the city, fight, warn others) against their situation. People, their daily routines and how the infection behaves are invented. The ground is flat: the hills of Nice are missing.</p>
+  <p>Building outlines, heights, streets and trees come from OpenStreetMap through Overture Maps. OpenStreetMap does not list flats, so the number per building is estimated from footprint, floors and an average flat of 62 m². Buildings with no use tag that look like housing are counted as housing. Each person who sees a zombie, hears a warning or shares a building with one weighs what to do (hide at home, hide nearby, barricade, block a street, flee the city, fight, warn others) against their situation. People, their daily routines and how the infection behaves are invented. The ground is flat: the hills of Nice are missing. Bridges and tunnels come from the map, which says what passes above what but not how high: a raised bridge is drawn 6 m up per level, with ramps.</p>
+  <p>On the first day of the outbreak, people who know try to get home and stay there. From 06:00 the next day, brave people may block streets, fight, or join a militia that holds a barricade near home in shifts. The police arrive 15 minutes after the alarm and hunt. Once zombies outnumber them too much, they hold barricades around areas with many healthy people and few zombies.</p>
+  <p>A street barricade is built from cars, bins and furniture in about 15 minutes by one person, faster by several. It stops zombies and cars; people climb over in about 8 seconds. One zombie needs about 8 minutes to break it, ten less than a minute. A driver who meets zombies in the road can crash; the car then lies across the road and blocks other cars.</p>
   <p>Everyone has a home: residents in the city, commuters and visitors outside it. Once enough people are bitten, the whole city hears within about 45 minutes. Most people then go home and stay there; some households pack and leave by car, by train or on foot, the bitten among them.</p>
   <p>Traffic: each stretch of road holds a limited number of cars and lets a limited number through, so queues build up and spread backwards. Drivers take the fastest way they know and learn about jams every five minutes. Lanes and flows are typical values by type of road, not counts. Trains leave the real stations with a fixed number of free places. Buses and trams are not drawn. The airport and the port are not ways out.</p>
   <p>With fewer people simulated, roads and trains carry fewer too, so that jams stay about the same.</p>

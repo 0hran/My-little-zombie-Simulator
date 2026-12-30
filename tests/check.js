@@ -3,8 +3,10 @@ const fs = require('fs'), path = require('path'), assert = require('assert');
 const Z = require('../js/sim.js');
 const world = new Z.World(JSON.parse(fs.readFileSync(path.join(__dirname, '../data/nice.json'))));
 const seeds = process.argv.slice(2).filter(a => !a.includes('=')).map(Number); if (!seeds.length) seeds.push(1, 2);
-// the city with one person in twenty; `part=rules` or `part=runs` does half of the work
+// the city with one person in twenty; `part=rules` or `part=runs` does part of the work
 const part = (process.argv.find(a => a.startsWith('part=')) || '').slice(5), Sim = class extends Z.Sim { constructor(w, o) { w.setStage(0, 40); super(w, { density: 5, ...o }); } };
+// `only=0,3` runs just those rules, counted from 0 in the order below, so that several can run side by side
+const only = (process.argv.find(a => a.startsWith('only=')) || '').slice(5); let at = -1; const due = () => { at++; return !only || only.split(',').includes(String(at)); };
 function audit(s) {
   const c = [0, 0, 0, 0]; let zAll = 0;
   const riding = new Map(); let cars = 0; for (const l of s.lane.concat(s.yard)) for (const q of l) { cars++; for (const i of q.people) riding.set(i, q); }
@@ -26,8 +28,8 @@ function audit(s) {
 }
 if (part !== 'rules') for (const seed of seeds) {
   const s = new Sim(world, { seed, incubation: [.17, 1, 20][seed % 3], alert: seed % 2 === 0, days: 12, rot: seed % 2 ? 5 : 0, alarm: 100 });
-  s.track(s.zero, true); let k = 0;
-  while (s.step()) {                                       // the camera wanders in and out during the first hours, as a viewer's would
+  let k = 0;
+  while (s.step()) { if (s.zero >= 0 && !s.diaries.size) s.track(s.zero, true);                                       // the camera wanders in and out during the first hours, as a viewer's would
     if (s.t > 8400 && s.t < 14000) { const c = s.t / 700 | 0; if (s.at !== c) { s.at = c; if (c % 3 === 0) s.setStage((c * 577 % 4000) - 2000, c * 311 % 2000); } const g = s.w.stage; s.focus = c % 4 === 3 ? null : { x: g.x + (c * 97 % 500) - 250, y: g.y + (c * 61 % 400) - 200, r: 150 }; } else s.focus = null;
     if (s.t >= k) { audit(s); k = s.t + (s.t < 40000 ? 1200 : 43200); }
   }
@@ -36,7 +38,7 @@ if (part !== 'rules') for (const seed of seeds) {
   console.log(`seed ${seed} ok:`, s.count.join('/'), JSON.stringify(s.food), 'starved', s.starved);
 }
 if (part !== 'runs') {
-{ // sight: in front yes, behind no; not knowing = looks from a distance, knowing = runs
+if (due()) { // sight: in front yes, behind no; not knowing = looks from a distance, knowing = runs
   const s = new Sim(world, { seed: 3, curious: 100, flee: 100 }); s.focus = { x: 0, y: 0, r: 200 }; s.night = 0;
   const [a, z] = s.inside.flat().filter(i => i !== s.zero), n = s.w.nodeAt(0, 0), X = s.w.nx[n], Y = s.w.ny[n];
   s.goOut(z, n, X + 18, Y); s.setState(z, Z.ZOMBIE); s.wait[z] = 1e9; s.mode[z] = Z.DOWN; s.goOut(a, n, X, Y); s.buckets();
@@ -50,12 +52,12 @@ if (part !== 'runs') {
   if (s.loc[a] === Z.STREET) assert(Math.hypot(s.x[a] - s.x[z], s.y[a] - s.y[z]) > d0, 'runs away from it');
   console.log('sight ok');
 }
-{ // running: fast on the first day, slow after, never when switched off
+if (due()) { // running: fast on the first day, slow after, never when switched off
   const s = new Sim(world, { seed: 3 }); s.born[7] = 1000; s.t = 2000; assert.equal(s.chaseSpeed(7), 4);
   s.t = 1000 + Z.DAY; assert.equal(s.chaseSpeed(7), 2.5); s.o.runDays = 0; s.t = 1000; assert.equal(s.chaseSpeed(7), 2.5);
   console.log('running ok');
 }
-{ // the bitten behave like people who know, and nobody can tell
+if (due()) { // the bitten behave like people who know, and nobody can tell
   const s = new Sim(world, { seed: 3, flee: 100, incubation: 600 }); s.focus = { x: 0, y: 0, r: 200 }; s.night = 0;
   const [a, z] = s.inside.flat().filter(i => i !== s.zero), n = s.w.nodeAt(0, 0), X = s.w.nx[n], Y = s.w.ny[n];
   s.goOut(z, n, X + 18, Y); s.setState(z, Z.ZOMBIE); s.goOut(a, n, X, Y); s.t = 100 + a % 2;
@@ -68,13 +70,13 @@ if (part !== 'runs') {
   const left = s.turnAt[a] - s.t, n0 = s.bites; s.o.kill = 0; let q = 0; while (s.turnAt[a] - s.t === left && q++ < 99) s.attack(z, a, false); assert(s.turnAt[a] - s.t < left && s.bites === n0 && s.state[z] === Z.ZOMBIE, 'second bite, and nobody kills at 0');
   console.log('bitten ok');
 }
-{ // trust: joins, takes in, opens; distrust: none of it
+if (due()) { // trust: joins, takes in, opens; distrust: none of it
   const s = new Sim(world, { seed: 3 }), folk = s.inside.flat().filter(i => i !== s.zero), [a, k] = folk, B = s.w.d.buildings;
   const b = s.inside.findIndex((l, q) => l.length > 3 && B[q].u > s.flats[q].length + 3 && q !== s.home[a] && q !== s.home[k]);
   const go = t => { for (const i of folk) s.trust[i] = t; for (const i of [a, k]) { s.goOut(i, 5, s.w.nx[5], s.w.ny[5]); s.aware[i] = 1; s.choice[i] = 2; s.mode[i] = Z.TRAVEL; } s.dest[a] = s.home[a]; s.dest[k] = b; s.join(a, k); const joined = s.dest[a] === b; s.bar[b] = 100; const open = s.admitted(b); s.enter(a, b, -1); return [joined, open, s.inside[b].some(i => i !== a && s.unit[i] === s.unit[a])]; };
   assert.deepEqual(go(80), [true, true, true]); assert.deepEqual(go(20), [false, false, false]); console.log('trust ok');
 }
-{ // senses: sound, darkness, blindness
+if (due()) { // senses: sound, darkness, blindness
   const s = new Sim(world, { seed: 3 }); s.focus = { x: 0, y: 0, r: 200 }; s.night = 0;
   const [a, z] = s.inside.flat().filter(i => i !== s.zero), n = s.w.nodeAt(0, 0), X = s.w.nx[n], Y = s.w.ny[n];
   s.goOut(z, n, X + 20, Y); s.setState(z, Z.ZOMBIE); s.head[z] = Math.PI; s.goOut(a, n, X, Y); s.mode[a] = Z.TRAVEL; s.buckets();
@@ -85,13 +87,13 @@ if (part !== 'runs') {
   s.big = new Uint8Array(8192).fill(1); s.hum(); const l = s.zoneB.filter(b => s.hIn[b] > 0).sort((p, q) => s.hIn[p] - s.hIn[q]); assert(s.bNoise[l.at(-1)] > s.bNoise[l[0]] * 2, 'crowded buildings are louder');
   s.emit(X, Y, 110, 60); s.field(); assert(s.aV[s.cell(X + 60, Y)] > 0 && s.aV[s.cell(X + 200, Y)] < 90, 'sound carries'); console.log('senses ok');
 }
-{ // knowledge: learned alone or from someone trusted
+if (due()) { // knowledge: learned alone or from someone trusted
   const s = new Sim(world, { seed: 3 }), [a, k, m] = s.inside.flat().filter((i, q) => i !== s.zero && q % 50 === 0);
   for (const i of [a, k, m]) { s.aware[i] = 1; s.choice[i] = 2; s.asleep[i] = 0; } s.trust[a] = s.trust[k] = 90; s.trust[m] = 10; s.know[k] = 7;
   s.teach(k, m); assert.equal(s.know[m], 0, 'distrustful: not told'); s.teach(k, a); assert.equal(s.know[a] & 1, 1, 'told by a trusted person'); assert(s.trust[a] < 90, 'trusts less');
   console.log('knowledge ok');
 }
-{ // street barricades: built on the quiet side, stop zombies until broken, people climb over
+if (due()) { // street barricades: built on the quiet side, stop zombies until broken, people climb over
   const s = new Sim(world, { seed: 3 }), w = world, [a, k, ...rest] = s.inside.flat().filter(i => i !== s.zero), q = w.sites.find(b => Math.hypot(b.x, b.y) < 200 && b.w < 16);
   s.focus = { x: q.x, y: q.y, r: 150 }; s.t = 14400; s.night = 0;
   for (let i = 0; i < 12; i++) { const z = rest[i]; s.goOut(z, q.to, q.x + q.ux * 40, q.y + q.uy * 40); s.setState(z, Z.ZOMBIE); s.wait[z] = 1e9; s.fine[z] = 1; }
@@ -104,14 +106,45 @@ if (part !== 'runs') {
   [s.x[k], s.y[k]] = X(3); s.stuck[k] = 0; let over = false; for (let i = 0; i < 200 && !over; i++) { s.move(k, ...X(-4), 1); over = (s.x[k] - b.x) * b.ux + (s.y[k] - b.y) * b.uy < 0; } assert(over, 'people climb over');
   while (b.s > 0) s.batter(b, 5); assert.equal(s.walls.length, 0, 'broken'); console.log('street barricades ok');
 }
-{ // homes, the alarm and the ways out
+if (due()) { // homes, the alarm and the ways out
   const s = new Sim(world, { seed: 1, alarm: 60 }); let home = 0, all = 0; for (let i = 0; i < s.people; i++) { if (s.kind[i] < 2) assert(s.home[i] >= 0, 'residents and hotel guests have a home'); else assert(s.home[i] < 0); }
   while (!s.panic && s.t < 20000) s.step(); assert(s.panic, 'the city hears'); const t0 = s.t; while (s.t < t0 + 3600) s.step();
-  let aware = 0, street = 0; for (let i = 0; i < s.people; i++) if (s.state[i] === Z.HUMAN && s.loc[i] !== Z.AWAY) { all++; aware += s.aware[i]; if (s.loc[i] === Z.INSIDE && s.bld[i] === s.home[i]) home++; if (s.loc[i] === Z.STREET && s.mode[i] !== Z.PLATFORM) street++; }
-  assert(aware > all * .95, 'nearly everyone knows'); assert(home > all * .5 && home > street * 5, `most are at home: ${home} of ${all}, ${street} in the street`);
+  let aware = 0, street = 0; for (let i = 0; i < s.people; i++) if (s.state[i] === Z.HUMAN && s.loc[i] !== Z.AWAY) { all++; aware += s.aware[i]; if ((s.loc[i] === Z.INSIDE && s.bld[i] === s.home[i]) || (s.loc[i] === Z.VEHICLE && s.dest[i] === s.home[i])) home++; if (s.loc[i] === Z.STREET && s.mode[i] !== Z.PLATFORM) street++; }
+  assert(aware > all * .95, 'nearly everyone knows'); assert(home > all * .5 && home > street * 5, `most are at home or on the way there: ${home} of ${all}, ${street} in the street`);
   while (s.t < t0 + 14400) s.step(); assert(s.out.car > 0 && s.out.train > 0 && s.out.foot > 0, 'people get out by car, train and on foot'); console.log('homes and escape ok', home, 'home,', street, 'street,', JSON.stringify(s.out));
 }
-{ // traffic: a road lets no more cars through than it can carry, and fills up
+if (due()) { // bridges and tunnels: heights fit the streets, and people above and below do not meet
+  let up = 0, under = 0, steep = 0; for (let k = 0; k < world.ea.length; k++) { const a = world.ea[k], b = world.eb[k]; if (world.ec[k] === 12) continue; up += world.el[k] > 0; under += world.el[k] < 0; if (world.el[k] === 0 && Math.abs(world.nz[a] - world.nz[b]) > 2.6) steep++; }
+  assert(up > 500 && under > 300, 'bridges and tunnels'); assert(steep < 60, `ramps are gentle, but for a few beside a street that has to pass under a bridge: ${steep}`); const s = new Sim(world, { seed: 3 }), [a, z] = s.inside.flat();
+  const v = world.nz.findIndex((h, i) => h > 5 && world.off[i + 1] > world.off[i] && Math.hypot(world.nx[world.nodeAt(world.nx[i], world.ny[i] + 1)] - world.nx[i]) < 40), g = world.nx.findIndex((_, i) => !world.nz[i] && world.off[i + 1] > world.off[i]);
+  s.goOut(a, v, world.nx[v], world.ny[v]); s.goOut(z, g, world.nx[v], world.ny[v]); assert(s.up(a) > 5 && s.up(z) === 0 && s.apart(a, z)); s.node[z] = s.next[z] = v; assert(!s.apart(a, z)); console.log('bridges ok', up, 'pieces above,', under, 'below');
+}
+if (due()) { // the start: anywhere, anyone, and again later
+  for (const start of ['massena', 'station', 'airport']) { const s = new Sim(world, { seed: 2, start }); while (s.zero < 0) s.step(); const at = s.places()[start]; assert.equal(s.t >= 8100, true); assert(Math.hypot(s.x[s.zero] - at[0], s.y[s.zero] - at[1]) < 400, start); while (s.t < 8700) s.step(); assert(s.state[s.zero] >= Z.ZOMBIE, 'turns'); }
+  const s = new Sim(world, { seed: 2, start: 'none' }); while (s.t < 9000) s.step(); assert.equal(s.count[1] + s.count[2], 0); const i = s.inside.flat()[500], k = s.inside.flat()[900];
+  assert(s.infect(i) && s.zero === i && !s.infect(i)); while (s.t < 9600) s.step(); assert(s.state[i] >= Z.ZOMBIE); s.finish(); assert(s.state[k] !== 0 || (s.infect(k) && s.zero === i && s.state[k] === 1)); console.log('start ok');
+}
+if (due()) { // first day: home; second day: the brave go out, the others do not; the police protect when outnumbered
+  const s = new Sim(world, { seed: 2 }), count = () => { const n = [0, 0, 0]; for (let i = 0; i < s.people; i++) if (s.state[i] === 0 && [5, 9, 10].includes(s.choice[i])) n[s.brave[i] <= 35 ? 0 : s.brave[i] < 60 ? 1 : 2]++; return n; };
+  const cops = () => { let n = 0; for (let i = s.people; i < s.N; i++) if (s.state[i] === 0 && s.posted(i)) n++; return n; }; let held = 0;
+  while (s.t < s.second - 60 && s.t < 90000) { s.step(); if (s.t % 600 === 0) held = Math.max(held, cops()); } assert.deepEqual(count(), [0, 0, 0], 'nobody fights, blocks or joins on the first day');
+  let best = [0, 0, 0], crew = 0;
+  while (s.t < s.second + 21600) { s.step(); if (s.t % 1800 === 0) { const n = count(); if (n[2] > best[2]) best = n; crew = Math.max(crew, s.walls.reduce((a, b) => a + (b.crew || 0), 0)); held = Math.max(held, cops()); } }
+  assert(best[2] > 0 && best[0] === 0, 'only the brave: ' + best); assert(crew > 0, 'barricades are manned'); assert(s.marks.has('police') && s.defend && held > 0, 'police hold barricades'); console.log('second day ok', best, 'fighting by bravery,', crew, 'at barricades at most, police holding', held, 'protecting', s.defend);
+}
+if (due()) { // a militia at a barricade kills across it, and zombies wear it down
+  const s = new Sim(world, { seed: 3 }), all = s.inside.flat(), q = world.sites.find(b => Math.hypot(b.x, b.y) < 300 && b.w < 14), a = all[0]; s.t = 90000; s.second = 86400; s.setState(all[1], Z.ZOMBIE); s.goOut(all[1], q.to, q.x + q.ux * 90, q.y + q.uy * 90);
+  s.goOut(a, q.from, world.nx[q.from], world.ny[q.from]); s.aware[a] = 1; s.choice[a] = Z.GUARD; s.mode[a] = Z.MAN; s.post[a] = s.hold({ s: q, old: null, hold: q.from }); const b = s.post[a]; s.grid(); for (let k = 0; k < 900; k++) { s.t++; s.energy[a] = 90; s.guard(a, 1); } assert(b.s === 100 && b.done, 'built in about 15 minutes'); s.x[all[1]] = q.x + q.ux * 4; s.y[all[1]] = q.y + q.uy * 4; s.grid(); for (let k = 0; k < 4000 && s.state[all[1]] === Z.ZOMBIE && s.state[a] === 0; k++) { s.t++; s.energy[a] = 90; s.guard(a, 1); }
+  assert(s.state[all[1]] === Z.DEAD || s.state[a] === Z.BITTEN, 'one of them loses'); console.log('militia ok');
+}
+if (due()) { // crashes and barricades cut the road for cars
+  const s = new Sim(world, { seed: 4, density: 100, occupancy: .05, commuters: 0, visitors: 0 }), L = world.links.find(l => l.lanes === 1 && l.back >= 0 && l.len > 90 && !l.exit && world.linkFrom.get(l.b).length > 2), folk = s.inside.flat().slice(0, 12); s.t = 3000;
+  const goal = world.linkFrom.get(L.b).map(k => world.links[k]).find(l => l.b !== L.a && world.zone[l.b] >= 0); const T = Z.GATE; for (const i of folk) s.startCar([i], T, 0, L.id); for (let k = 0; k < 40 && s.lane[L.id].length < 6; k++) { s.t += 1; s.moveCars(1); }
+  const c = s.lane[L.id][1]; c.ready = s.t + 5; const n0 = s.cars; s.crash(c, 1); assert.equal(s.cars, n0 - 1); assert(s.closed(L.id) && s.closed(L.back) && s.wrecks.at(-1)[6] === 1, 'blocked both ways'); assert(c.people.every(i => s.loc[i] === Z.STREET), 'they leave the car');
+  const behind = s.lane[L.id].filter(q => !q.past), next = world.linkFrom.get(L.b).filter(k => world.links[k].b !== L.a); let through = 0; for (let k = 0; k < 900; k++) { s.t++; s.moveCars(1); for (const l of next) for (const q of s.lane[l]) if (behind.includes(q) && k < 60) through++; } assert.equal(through, 0, 'nobody drives through'); assert(!behind.some(q => s.lane[L.id].includes(q)), 'those behind turn round');
+  const e = world.links.find(l => l.nodes.length > 2 && l.cls > 1 && world.sites.some(x => x.from === l.nodes[0] && x.to === l.nodes[1])), site = world.sites.find(x => x.from === e.nodes[0] && x.to === e.nodes[1]); s.addWall({ ...site, site, s: 50, t: s.t }); s.barriers(); assert(s.closed(e.id), 'street barricade'); s.walls[0].s = 0; s.barriers(); assert(!s.closed(e.id)); console.log('road blocks ok');
+}
+if (due()) { // traffic: a road lets no more cars through than it can carry, and fills up
   const s = new Sim(world, { seed: 4 }), L = world.links.find(l => l.exit && l.lanes === 1), folk = s.inside.flat().filter(i => i !== s.zero).slice(0, 300); let n = 0;
   for (const i of folk) if (s.startCar([i], Z.GATE, 0, L.id)) n++; assert.equal(n, 300); let most = 0;
   for (let k = 0; k < 120; k++) { s.t += 5; s.moveCars(5); most = Math.max(most, s.lane[L.id].length); }
