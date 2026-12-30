@@ -17,8 +17,10 @@ class World {
     const d = this.d = this.decode(raw);
     [this.x0, this.y0, this.x1, this.y1] = d.zone;
     this.NX = Math.ceil((this.x1 - this.x0) / SNAP) + 1; this.NY = Math.ceil((this.y1 - this.y0) / SNAP) + 1;
-    this.streets(raw); this.districts(); this.roads(raw); this.doorsteps(); this.crossings(raw);
+    this.relief(raw.relief); this.streets(raw); this.districts(); this.roads(raw); this.doorsteps(); this.crossings(raw);
     this.tables = new Map(); this.locals = new Map(); this.carTables = new Map(); this.full = new Set();
+    this.hills = this.R ? this.hilltops() : [];
+    if (this.R) for (const t of [...d.rail, ...d.tram]) if (t.z) { const n = t.z.length, g = t.z.map((_, i) => this.alt(t.p[2 * i], t.p[2 * i + 1])); this.level(g, t.z, t.z.map((_, i) => i && i < n - 1 ? [i, i - 1, i + 1] : [i])); }
     this.setStage(0, 40);
   }
   decode(raw) {
@@ -42,6 +44,39 @@ class World {
       stations: raw.stations.map(s => ({ name: s[0], x: s[1] / 10, y: s[2] / 10 })), stops: raw.stops };
   }
 
+  /* ---------------- relief ---------------- */
+  relief(r) {                         // ground heights in metres on a grid; each square is two flat triangles, so the 3D ground and `alt` agree
+    if (!r) { this.R = null; return; }
+    let v = 0; const z = Float32Array.from(r[5], q => (v += q) / 2); this.R = { x0: r[0], y0: r[1], s: r[2], nx: r[3], ny: r[4], z };
+  }
+  alt(x, y) {
+    const R = this.R; if (!R) return 0;
+    const a = Math.min(R.nx - 1.001, Math.max(0, (x - R.x0) / R.s)), b = Math.min(R.ny - 1.001, Math.max(0, (y - R.y0) / R.s)), i = a | 0, j = b | 0, u = a - i, v = b - j, k = j * R.nx + i, z = R.z;
+    return u >= v ? z[k] + (z[k + 1] - z[k]) * u + (z[k + R.nx + 1] - z[k + 1]) * v : z[k] + (z[k + R.nx + 1] - z[k + R.nx]) * u + (z[k + R.nx] - z[k]) * v;
+  }
+  /* The map gives bridges and tunnels a height above flat ground. Here decks run evenly from bank to bank across a valley, and
+     tunnels evenly through a hill: `free` points move to the average of their neighbours, bridges never below and tunnels never above their first height. */
+  level(ground, z, links) {
+    const e = Float64Array.from(z, (v, i) => ground[i] + v), lim = e.slice(), free = links.filter(l => z[l[0]] !== 0 && l.length > 2);
+    for (let t = 0; t < 400; t++) for (const l of free) {
+      const i = l[0]; let s = 0; for (let k = 1; k < l.length; k++) s += e[l[k]]; const q = e[i] + 1.7 * (s / (l.length - 1) - e[i]); e[i] = z[i] > 0 ? Math.max(lim[i], q) : Math.min(lim[i], q);
+    }
+    for (const l of free) z[l[0]] = e[l[0]] - ground[l[0]];
+  }
+  /* How much slower than on the flat someone walks on a slope (rise over run): Tobler's hiking function. */
+  pace(g) { g = g > .35 ? .35 : g < -.35 ? -.35 : g; return Math.exp(-3.5 * (Math.abs(g + .05) - .05)); }
+  /* Hilltops: at least 60 m above the lowest ground within 1 km, the highest corner within 250 m or more, with houses near. */
+  hilltops() {
+    const S = 250, top = new Map(), low = new Map(), out = [];
+    for (let v = 0; v < this.n; v++) { if (this.off[v + 1] === this.off[v] || this.nz[v]) continue; const k = Math.floor((this.ny[v] - this.y0) / S) * 1000 + Math.floor((this.nx[v] - this.x0) / S), h = this.high[v]; if (!low.has(k) || h < low.get(k)) low.set(k, h); if (this.doors[v].length && (!top.has(k) || h > this.high[top.get(k)])) top.set(k, v); }
+    for (const [k, v] of top) {
+      let lo = Infinity, best = true; const h = this.high[v];
+      for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) { const q = k + j * 1000 + i; if (low.has(q)) lo = Math.min(lo, low.get(q)); if (Math.max(Math.abs(i), Math.abs(j)) < 2 && top.has(q) && (this.high[top.get(q)] > h || (this.high[top.get(q)] === h && q > k))) best = false; }
+      if (best && h - lo >= 60) out.push(v);
+    }
+    return out;
+  }
+
   /* ---------------- walking graph ---------------- */
   streets(raw) {
     const nx = undelta(raw.nodes[0]), ny = undelta(raw.nodes[1]), n = this.n = nx.length;
@@ -51,6 +86,9 @@ class World {
     // height above the ground in metres: bridges and their ramps, -5 in tunnels; what each piece of street is
     this.nz = new Float32Array(n); undelta(raw.heights[0]).forEach((v, k) => { this.nz[v] = raw.heights[1][k] / 10; });
     this.el = new Int8Array(m); for (const k of raw.edges[5]) this.el[k] = 1; for (const k of raw.edges[6]) this.el[k] = -1;
+    const flat = this.flatZ = this.nz.slice(), ground = Float32Array.from(this.nx, (x, i) => this.alt(x, this.ny[i])), nb = new Map();
+    if (this.R) { for (let k = 0; k < m; k++) if (C[k] !== 12) for (const [a, b] of [[A[k], B[k]], [B[k], A[k]]]) if (flat[a]) { const l = nb.get(a); l ? l.push(b) : nb.set(a, [a, b]); } this.level(ground, this.nz, [...nb.values()]); }
+    this.high = Float32Array.from(ground, (h, i) => h + this.nz[i]);              // height above the sea of every corner, decks and tunnels included
     const deg = new Int32Array(n + 1), foot = c => c > 1 && c <= 12;
     for (let k = 0; k < m; k++) if (foot(C[k])) { deg[A[k] + 1]++; deg[B[k] + 1]++; }
     for (let i = 0; i < n; i++) deg[i + 1] += deg[i];
@@ -58,8 +96,8 @@ class World {
     this.to = new Int32Array(M); this.cost = new Uint16Array(M); this.width = new Float32Array(n).fill(2);
     for (let k = 0; k < m; k++) {
       const a = A[k], b = B[k], c = C[k]; if (!foot(c)) continue;
-      const w = ROAD[c][0], q = Math.max(1, Math.min(500, Math.round(10 * Math.hypot(this.nx[a] - this.nx[b], this.ny[a] - this.ny[b]) * (ROAD[c][4] || 1))));
-      this.to[at[a]] = b; this.cost[at[a]++] = q; this.to[at[b]] = a; this.cost[at[b]++] = q;
+      const w = ROAD[c][0], L = Math.hypot(this.nx[a] - this.nx[b], this.ny[a] - this.ny[b]), g = (this.high[b] - this.high[a]) / (L || 1), q = g => Math.max(1, Math.min(500, Math.round(10 * L * (ROAD[c][4] || 1) / this.pace(g))));
+      this.to[at[a]] = b; this.cost[at[a]++] = q(-g); this.to[at[b]] = a; this.cost[at[b]++] = q(g);      // ways are searched backwards from the goal: the cost of coming the other way
       this.width[a] = Math.max(this.width[a], w); this.width[b] = Math.max(this.width[b], w);
     }
     this.isGate = new Uint8Array(n); this.exits = [];
@@ -103,7 +141,7 @@ class World {
     this.around = this.mid.map(([x, y]) => this.mid.map((m, z) => [Math.hypot(m[0] - x, m[1] - y), z]).sort((a, b) => a[0] - b[0]).slice(0, 9).map(q => q[1]));
     this.dist = new Int32Array(n); this.dstamp = new Int32Array(n); this.stamp = 0; this.chain = new Int32Array(n); this.heads = new Int32Array(512).fill(-1);
   }
-  /* Shortest ways to a set of nodes, as the number of the edge to take from each node; Dial's algorithm in decimetres. */
+  /* Quickest ways on foot to a set of nodes, slopes counted, as the number of the edge to take from each node; Dial's algorithm in decimetres. */
   spread(sources, limit, table, local) {
     const { off, to, cost, dist, dstamp, chain, heads, zone, li } = this, st = ++this.stamp, z = local ? zone[sources[0]] : -1;
     let left = 0;
@@ -143,7 +181,7 @@ class World {
     let t = this.tables.get(z);
     if (!t || (all && !this.full.has(z))) {
       t = new Uint8Array(this.n).fill(255);
-      this.spread(z === GATE ? this.exits : this.zoneNodes[z], all || z === GATE ? 1e9 : 20000, t);
+      this.spread(z === GATE ? this.exits : this.zoneNodes[z], all || z === GATE ? 1e9 : 26000, t);
       if (all || z === GATE) this.full.add(z); this.tables.set(z, t);
     }
     return t;

@@ -162,7 +162,7 @@ function gate(n, m, trust = 60) {
 }
 if (due()) { // a street barricade: left alone by one zombie or a horde that notices nobody; holds or falls by numbers once they do
   for (const n of [1, 40]) { const g = gate(n, 0); for (let k = 0; k < 60; k++) { g.s.coarse(10); g.s.assault(10); g.s.t += 10; assert.equal(g.across(), 0, 'nobody through'); } assert.equal(g.b.s, 100, n + ' leave it alone'); }
-  const push = (n, m, secs) => { const g = gate(n, m); g.s.crews(); let k = 0; for (; k < secs && g.b.s >= 10; k += 10) { g.s.grid(); g.s.assault(10); g.s.t += 10; } return [g.b.s, k, g.b.z, g.b.d]; };
+  const push = (n, m, secs) => { const g = gate(n, m); g.s.grid(); g.s.crews(); let k = 0; for (; k < secs && g.b.s >= 10; k += 10) { g.s.grid(); g.s.assault(10); g.s.t += 10; } return [g.b.s, k, g.b.z, g.b.d]; };
   assert.equal(push(4, 6, 3600)[0], 100, 'more people than zombies: holds'); const few = push(12, 6, 3600), many = push(40, 6, 3600); assert(few[0] < 10 && many[0] < 10 && many[1] < few[1], 'fewer people: falls, sooner the more there are: ' + few + ' / ' + many);
   const g = gate(3, 0), k = g.other[0]; g.s.goOut(k, g.q.from, g.w.nx[g.q.from], g.w.ny[g.q.from]); for (let t = 0; t < 60; t += 10) { g.s.grid(); g.s.assault(10); g.s.t += 10; } assert(g.b.s < 100, 'they follow someone who crossed'); g.s.goAway(k); for (let t = 0; t < 180; t += 10) { g.s.grid(); g.s.assault(10); g.s.t += 10; } const s0 = g.b.s; for (let t = 0; t < 300; t += 10) { g.s.grid(); g.s.assault(10); g.s.t += 10; } assert.equal(g.b.s, s0, 'and give up when the trail is cold');
   console.log('hold or fall ok: 12 against 6 falls after', few[1], 's, 40 against 6 after', many[1], 's');
@@ -176,16 +176,34 @@ if (due()) { // who gets over: nobody when trust is low, all but a visible bite 
   }
   console.log('trust at the barricade ok');
 }
-if (due()) { // a horde: its core moves as one, those on the outside on their own
-  const s = new Sim(world, { seed: 3 }), w = world, l = s.inside.flat().filter(i => i !== s.zero).slice(0, 100), n = w.nodeAt(0, 0); s.t = 90000; s.second = 86400; for (const z of l) { s.goOut(z, n, w.nx[n], w.ny[n]); s.setState(z, Z.ZOMBIE); s.next[z] = s.step1[z] = n; s.stim[z] = s.t; s.place(z); }
+if (due()) { // a horde: its core moves as one, those on the outside on their own; it can break in two at a corner, so over four draws
+  let sum = 0; for (const seed of [3, 4, 5, 6]) {
+  const s = new Sim(world, { seed, density: 25 }), w = world, l = s.inside.flat().filter(i => i !== s.zero).slice(0, 100), n = w.nodeAt(0, 0); s.t = 90000; s.second = 86400; for (const z of l) { s.goOut(z, n, w.nx[n], w.ny[n]); s.setState(z, Z.ZOMBIE); s.next[z] = s.step1[z] = n; s.stim[z] = s.t; s.place(z); }
   s.lastZ = s.t; const far = s.inside.flat().find(i => i !== s.zero), m = w.nodeAt(-4000, 0); s.goOut(far, m, w.nx[m], w.ny[m]); s.cPerson = () => {}; let minds = 0; const zn = s.zNode; s.zNode = function (i, led) { minds++; return zn.call(this, i, led); }; for (let k = 0; k < 15; k++) { s.coarse(20); s.t += 20; } const at = {}; for (const z of l) if (s.loc[z] === Z.STREET) at[s.node[z]] = (at[s.node[z]] || 0) + 1;
-  const top = Math.max(...Object.values(at)), out = Object.values(at).reduce((a, b) => a + b, 0); assert(top >= .5 * out && top < out, 'the core stays together, the rest spreads: ' + JSON.stringify(at)); console.log('hordes ok: largest group', top, 'of', Object.values(at).reduce((a, b) => a + b, 0), 'in the street,', minds, 'decisions');
+  const top = Math.max(...Object.values(at)), out = Object.values(at).reduce((a, b) => a + b, 0); assert(top >= .3 * out && top < out, 'the core stays together, the rest spreads: ' + JSON.stringify(at)); assert(minds < 1200, 'few decisions ' + minds); sum += top / out / 4; }
+  assert(sum > .42, 'core ' + sum); console.log('hordes ok: largest group', Math.round(100 * sum), '% on average');
 }
 if (due()) { // 10,000 infected: the army shuts the Var bridges, for cars, walkers and whoever comes in; the other ways out stay open
   const s = new Sim(world, { seed: 3, density: 10 }), w = world, west = n => w.nx[n] < -5400 && w.ny[n] < 2000; const near = w.nodeAt(-5300, -3500), walk = v => { for (let k = 0; k < 5000 && !w.isGate[v]; k++) v = w.step(v, Z.GATE); return v; };
-  assert(west(walk(near)), 'open: out over the Var'); s.bites = 999; s.minute(); assert(!s.army, 'not yet'); s.bites = 1000; s.minute(); assert.equal(s.army.length, 3, 'three road bridges');
+  assert(west(walk(near)), 'open: out over the Var'); s.bites = 999; s.minute(); assert(!s.army, 'not yet'); s.bites = 1000; s.minute(); assert.equal(s.army.filter(b => b.name).length, 3, 'three road bridges');
   const v = walk(near); assert(w.isGate[v] && !west(v), 'on foot by another way'); const T = s.roadsTo(Z.GATE); let n = 0; for (const l of w.links) if (T.next[l.id] >= 0 && !s.sealed[l.id]) { n++; assert(!s.sealed[T.next[l.id]], 'no car sent to the Var'); } assert(n > 1000);
   new Sim(world, { seed: 3, density: 10 }); assert(west(walk(near)), 'a new run starts with open bridges'); console.log('Var bridges ok');
+}
+if (due()) { // relief: real heights, uphill slower than downhill, zombies drift down, hills serve as refuge
+  const w = world, a = w.nodeAt(0, 0), b = w.nodeAt(2500, -800); assert(w.alt(0, 0) < 20 && w.high[b] > 120, 'Mont Boron is a hill');
+  const s = new Sim(w, { seed: 3, density: 10 }), i = s.inside.flat().find(k => k !== s.zero && s.home[k] >= 0), go = (n, t) => { let d = 0; for (let k = 0; n !== t && k < 9000; k++) { s.node[i] = n; const m = w.step(n, t); d += s.hop(i, m); n = m; } return d; };
+  s.energy[i] = 80; const up = go(a, b), e = s.energy[i], down = go(b, a); assert(up > down * 1.15, `up ${up} down ${down}`); assert(e < 77 && s.energy[i] >= e - 3, 'climbing tires');
+  let climbs = 0, falls = 0; const z = s.inside.flat().filter(k => k !== s.zero).slice(0, 400), slope = w.zoneNodes.flat().filter(v => w.high[v] > 60 && w.high[v] < 160 && !w.nz[v]); z.forEach((k, q) => { const v = slope[q * 37 % slope.length]; s.goOut(k, v, w.nx[v], w.ny[v]); s.setState(k, 2); }); s.grid(); s.field(); s.aV.fill(0);
+  for (const k of z) { const h = w.high[s.node[k]]; for (let q = 0; q < 40; q++) { s.next[k] = s.node[k]; s.zNode(k, true); if (s.next[k] !== s.node[k]) s.hop(k, s.next[k]); } w.high[s.node[k]] > h ? climbs++ : falls++; } assert(falls > climbs * 1.3, `down ${falls}, up ${climbs}`);
+  const n = w.nodeAt(1200, 400); s.goOut(i, n, w.nx[n], w.ny[n]); s.choose(i, 11, true); assert(s.dest[i] >= 0 && w.alt(w.d.buildings[s.dest[i]].d[1], w.d.buildings[s.dest[i]].d[2]) > w.alt(1200, 400) + 35, 'heads for a hill');
+  console.log(`relief ok: Masséna to Mont Boron ${Math.round(up)} up, ${Math.round(down)} down; idle zombies ${falls} down, ${climbs} up`);
+}
+if (due()) { // soldiers: nobody before 10,000 infected, then barricades around the contaminated squares, and they stay at them
+  const s = new Sim(world, { seed: 3, density: 10, soldiers: 2000 }), w = world, first = s.people + s.cops; const l = s.inside.flat().filter(i => i !== s.zero && s.kind[i] < 3), n0 = w.nodeAt(-600, 1300);
+  for (let k = 0; k < 60; k++) { const n = w.zoneNodes[w.zone[n0]][k * 5 % w.zoneNodes[w.zone[n0]].length]; s.goOut(l[k], n, w.nx[n], w.ny[n]); s.setState(l[k], 2); s.wait[l[k]] = 1e9; }
+  s.t = 40000 - 40000 % 60; s.second = 0; s.lastZ = s.lastCoarse = s.t; s.coarseDt = 0; s.minute(); assert(!s.teams && s.loc[first] === 2, 'not before'); s.bites = 1000; s.minute(); assert.equal(s.teams.length, 34); const end = s.t + 3 * 3600; while (s.t < end) s.step();
+  const M = s.walls.filter(b => b.army && b.s > 0), men = []; for (let i = first; i < s.N; i++) if (s.state[i] === 0 && s.loc[i] === 1) men.push(i);
+  assert(M.length >= 10 && s.cordon.done >= s.cordon.need * .5, `cordon ${JSON.stringify(s.cordon)}`); assert(men.filter(i => s.posted(i)).length > men.length * .6, 'at their posts'); console.log('soldiers ok', M.length, 'barricades, cordon', JSON.stringify(s.cordon), men.length, 'soldiers out');
 }
 if (due()) { // once hidden at home: out only for food, to leave the city or to join the militia, unless zombies are inside
   const s = new Sim(world, { seed: 2 }), at = new Uint8Array(s.N), bad = {}; let left = 0;

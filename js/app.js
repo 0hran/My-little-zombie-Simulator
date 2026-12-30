@@ -87,6 +87,7 @@ function doing() {
   const row = (n, v, m) => `<div><span>${n}</span><i style="width:${v ? Math.max(2, 46 * v / m) : 0}px"></i>${num(v)}</div>`;
   const part = (t, rows) => rows.length ? `<section><b>${t}</b>${rows.join('')}</section>` : '';
   $('doing').innerHTML = part('What healthy people know', ['Some are violent', 'Bites turn people', 'They hunt by ear', 'Crowds attract'].map((t, k) => row(t, f[k], Math.max(1, f[0])))) + part('What people chose', list.map(([v, i]) => row(i === 7 ? 'Reveal the bite' : i === 8 ? 'Hide the bite' : Z.CHOICES[i], v, max))) +
+    part('Residents still healthy, by height of their home', sim.byHeight().filter(t => t[2]).map(t => `<div><span>${t[0]}</span><i style="width:${Math.round(46 * t[1] / t[2])}px"></i>${Math.round(100 * t[1] / t[2])}%</div>`)) +
     part('Leaving, and the roads', out.map(([n, v], k) => row(n, v, Math.max(1, ...(k < 4 ? out.slice(0, 4) : k < 8 ? out.slice(4, 8) : [out[8]]).map(e => e[1])))));
 }
 const svg = $('svg');
@@ -159,6 +160,7 @@ const stance = i => { if (sim.choice[i] === 7) return 'Everyone knows about the 
 function doingNow(i) {
   if (sim.state[i] === Z.ZOMBIE) return (sim.t - sim.born[i] < sim.o.runDays * Z.DAY ? 'Can run' : 'Slow') + (sim.isBlind(i) ? ', blind' : ', can see');
   if (sim.asleep[i]) return 'Asleep';
+  if (sim.kind[i] === 4) return sim.loc[i] === Z.AWAY ? (sim.teams ? 'In an army truck' : 'Not called yet') : sim.posted(i) ? 'Building or holding a barricade' : 'On the way to a barricade';
   if (sim.kind[i] === 3) return sim.loc[i] === Z.AWAY ? 'Not called yet' : sim.defend && sim.post[i] ? (sim.posted(i) ? 'Holding a barricade' : 'On the way to a barricade') : 'Hunting zombies';
   if (sim.mode[i] === Z.MAN && sim.loc[i] === Z.STREET) return 'Militia: holding a barricade';
   if (sim.choice[i] === Z.GUARD) return sim.loc[i] === Z.STREET ? 'Militia: on the way' : 'Militia: resting';
@@ -188,14 +190,14 @@ $('cast').addEventListener('pointerdown', e => {      // the strip is redrawn of
 $('cast').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.i) { select(-1, +e.target.dataset.i); cast(); } });
 function person(el) {
   const i = who, s = sim.state[i], b = world.d.buildings, at = sim.loc[i] === Z.INSIDE ? 'inside ' + (b[sim.bld[i]].n || 'a building') : sim.loc[i] === Z.AWAY ? 'out of the city' : sim.loc[i] === Z.VEHICLE ? sim.where(i).toLowerCase() : 'in the street';
-  const kind = ['Resident', 'Hotel guest', 'Lives outside the city, here for the day', 'Police officer'][sim.kind[i]], state = ['Healthy', 'Bitten', 'Zombie', 'Dead'][s], on = sim.diaries.has(i), top = el.scrollTop;
-  const can = s <= 1 && sim.kind[i] !== 3 && sim.loc[i] !== Z.AWAY, opt = s === 0 ? [1, 2, 3, 9, 10, 4, 5, 6] : [8, 7, 3, 9, 10, 4, 5, 6];
+  const kind = ['Resident', 'Hotel guest', 'Lives outside the city, here for the day', 'Police officer', 'Soldier'][sim.kind[i]], state = ['Healthy', 'Bitten', 'Zombie', 'Dead'][s], on = sim.diaries.has(i), top = el.scrollTop;
+  const can = s <= 1 && sim.kind[i] < 3 && sim.loc[i] !== Z.AWAY, opt = s === 0 ? [1, 2, 3, 11, 9, 10, 4, 5, 6] : [8, 7, 3, 9, 10, 4, 5, 6];
   el.innerHTML = '<button class="x" aria-label="Close">✕</button><h2></h2><p class="k"></p><p class="c"></p>' + (s <= 1 ? '<div class="bars">' + [['Energy', sim.energy[i], Math.round(sim.energy[i])], ['Cardio', sim.cardio[i], Math.round(sim.cardio[i])], ['Trust', sim.trust[i], Math.round(sim.trust[i])], ['Bravery', sim.brave[i], Math.round(sim.brave[i])], (q => [sim.home[i] >= 0 ? 'Food at home' : 'Food', q * 10, `${q.toFixed(1)} days`])(sim.home[i] >= 0 ? sim.pantry[sim.grp[i]] / sim.gPeople[sim.grp[i]].length : sim.stock(i)), ['Missed meals', sim.hunger[i] / sim.limit[i] * 100, `${sim.hunger[i].toFixed(1)} days`]].map(([n, v, t]) => `<span>${n}</span><i><b style="width:${Math.min(100, v)}%"></b></i><span>${t}</span>`).join('') + '</div>' : '') + `<div class="opts"><button data-follow aria-pressed="${cam === i}">${cam === i ? 'Stop following' : 'Follow with camera'}</button><button data-track>${on ? 'Stop tracking' : 'Track this person'}</button>${s === 0 && sim.loc[i] !== Z.AWAY ? '<button data-virus class="virus">Give them the virus</button>' : ''}</div>` + (can ? '<p style="margin-top:12px"><b>Choose for them</b></p><div class="opts">' + opt.filter(c => c !== 1 || sim.home[i] >= 0).map(c => `<button data-c="${c}" aria-pressed="${sim.choice[i] === c}">${Z.CHOICES[c]}</button>`).join('') + '</div>' : '') + (on ? '<ol class="diary"></ol>' : '');
   el.querySelector('h2').textContent = `${sim.name[i]}, ${sim.age[i]}`;
   if (on) el.querySelector('.diary').replaceChildren(...sim.diaries.get(i).slice(-14).reverse().map(e => { const li = document.createElement('li'), t = document.createElement('time'); t.textContent = stamp(e.t); li.append(t, e.text); return li; }));
   el.scrollTop = top;
   el.querySelector('.k').textContent = `${i === sim.zero ? 'Patient zero' : kind}. ${state}, ${at}` + (sim.home[i] >= 0 ? `. Lives at ${b[sim.home[i]].n || 'an unnamed building'}.` : '.');
-  el.querySelector('.c').textContent = s <= 1 && sim.kind[i] === 3 ? doingNow(i) + '.' : s <= 1 ? `${doingNow(i)}. ${sim.aware[i] ? stance(i) + '. Knows: ' + [0, 1, 2, 4].filter(b => !b || sim.know[i] & b).map(b => Z.FACTS[b].toLowerCase()).join('; ') + '.' : 'Does not know anything is wrong.'}` : '';
+  el.querySelector('.c').textContent = s <= 1 && sim.kind[i] >= 3 ? doingNow(i) + '.' : s <= 1 ? `${doingNow(i)}. ${sim.aware[i] ? stance(i) + '. Knows: ' + [0, 1, 2, 4].filter(b => !b || sim.know[i] & b).map(b => Z.FACTS[b].toLowerCase()).join('; ') + '.' : 'Does not know anything is wrong.'}` : '';
 }
 $('bld').addEventListener('click', e => {
   const c = e.target.closest('[data-c]');
@@ -270,8 +272,8 @@ $('zoomin').onclick = () => map.show(world.stage.x, world.stage.y, Math.min($('c
 $('tableb').onclick = () => { table(); $('tabled').showModal(); };
 $('tclose').onclick = () => $('tabled').close();
 $('lowb').onclick = () => { const on = document.body.classList.toggle('focus'); $('lowb').textContent = on ? 'Show lower panels' : 'Hide lower panels'; $('lowb').setAttribute('aria-expanded', !on); chart.w = 0; };
-const F = { kill: ['kill', v => v == 0 ? 'never' : `×${(v / 100).toFixed(1)}`], runspeed: ['runSpeed', v => `${(+v).toFixed(1)} m/s`], speed: ['zombieSpeed', v => `${(+v).toFixed(1)} m/s`], police: ['police', v => num(+v)], alarm: ['alarm', v => num(+v)], army: ['army', v => v == 0 ? 'never' : num(+v)], exodus: ['exodus', v => v + '%'], cars: ['cars', v => v + '%'], trains: ['trains', v => v == 0 ? 'none' : v], seats: ['seats', v => num(+v)], cardio: ['cardio', v => v], trust: ['trust', v => v], bravery: ['bravery', v => v], outnumber: ['outnumber', v => `${v} to 1`], pantry: ['pantry', v => `${v} days`], flee: ['flee', v => v + '%'], curious: ['curious', v => v + '%'], blindp: ['blindP', v => v + '%'], blinddays: ['blindDays', v => v == 1 ? '1 day' : `${v} days`] };
-const mix = [1, 2, 3, 4, 6, 10, 9, 5];
+const F = { kill: ['kill', v => v == 0 ? 'never' : `×${(v / 100).toFixed(1)}`], runspeed: ['runSpeed', v => `${(+v).toFixed(1)} m/s`], speed: ['zombieSpeed', v => `${(+v).toFixed(1)} m/s`], police: ['police', v => num(+v)], alarm: ['alarm', v => num(+v)], soldiers: ['soldiers', v => num(+v)], army: ['army', v => v == 0 ? 'never' : num(+v)], exodus: ['exodus', v => v + '%'], cars: ['cars', v => v + '%'], trains: ['trains', v => v == 0 ? 'none' : v], seats: ['seats', v => num(+v)], cardio: ['cardio', v => v], trust: ['trust', v => v], bravery: ['bravery', v => v], outnumber: ['outnumber', v => `${v} to 1`], pantry: ['pantry', v => `${v} days`], flee: ['flee', v => v + '%'], curious: ['curious', v => v + '%'], blindp: ['blindP', v => v + '%'], blinddays: ['blindDays', v => v == 1 ? '1 day' : `${v} days`] };
+const mix = [1, 2, 3, 4, 11, 6, 10, 9, 5];
 $('mix').innerHTML = mix.map(c => `<label>${Z.CHOICES[c]} <output id="o-c${c}"></output><input id="c${c}" type="range" min="0" max="100" step="1"></label>`).join('');
 const mixf = [0, 1, 2, 3];
 $('mixf').innerHTML = mixf.map(c => `<label>${Z.FOODWAYS[c]} <output id="o-f${c}"></output><input id="f${c}" type="range" min="0" max="100" step="1"></label>`).join('');

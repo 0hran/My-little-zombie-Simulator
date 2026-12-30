@@ -234,8 +234,10 @@ Object.assign(Z.Sim.prototype, {
       for (const c of this.yard[l].splice(0)) { this.cars--; for (const p of c.people) { this.veh[p] = null; if (this.loc[p] === VEHICLE) this.goAway(p); } }       // were about to come in
     }
     for (const [at, name] of [[[-5700, -3672], 'Pont Napoléon III'], [[-5950, -3258], 'the motorway bridge'], [[-6690, 15], 'the M6202 bis bridge']]) {
-      let best = null, bd = 400; for (const l of w.varLinks) for (let s = 0; s < L[l].len; s += 15) { const p = this.along(L[l], s), d = Math.hypot(p[0] - at[0], p[1] - at[1]); if (d < bd) { bd = d; best = p; } }
-      if (best) { const [x, y, ux, uy, , h] = best; this.army.push({ x, y, ax: x - uy * 9, ay: y + ux * 9, bx: x + uy * 9, by: y - ux * 9, s: 100, h, name }); }
+      let shown = name; for (const l of w.varLinks) {                       // one bar across every carriageway
+        let best = null, bd = 90; for (let s = 0; s < L[l].len; s += 5) { const p = this.along(L[l], s), d = Math.hypot(p[0] - at[0], p[1] - at[1]); if (d < bd) { bd = d; best = p; } }
+        if (!best) continue; const [x, y, ux, uy, , h] = best, q = 1.8 * L[l].lanes + 1.5; if (this.army.some(b => Math.hypot(b.x - x, b.y - y) < 3)) continue; this.army.push({ x, y, ax: x - uy * q, ay: y + ux * q, bx: x + uy * q, by: y - ux * q, s: 100, h, name: shown }); shown = '';
+      }
     }
     this.exitT = null; this.due.fill(0); this.detour.clear();
     for (const i of this.street) if (this.state[i] <= BITTEN && this.dest[i] === GATE && this.diaries.has(i)) this.note(i, 'Hears that the Var bridges are closed, looks for another way out');

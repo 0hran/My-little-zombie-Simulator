@@ -40,11 +40,20 @@ class Map2D {
   at(x, y) {
     return this.d.buildings.findIndex(b => { if (Math.abs(b.x - x) > 200 || Math.abs(b.y - y) > 200) return false; let odd = false; for (const r of b.p) for (let k = 0, n = r.length; k < n; k += 2) { const ay = r[k + 1], by = r[(k + 3) % n]; if ((ay > y) !== (by > y) && x < r[k] + (y - ay) / (by - ay) * (r[(k + 2) % n] - r[k])) odd = !odd; } return odd; });
   }
+  hills() {                            // the relief as light and shade, lit from the north-west, higher ground paler
+    const R = this.w.R, c = document.createElement('canvas'), n = c.width = R.nx, m = c.height = R.ny, g = c.getContext('2d'), I = g.createImageData(n, m), D = I.data, z = R.z;
+    for (let j = 0; j < m; j++) for (let i = 0; i < n; i++) {
+      const at = (a, b) => z[Math.min(m - 1, Math.max(0, b)) * n + Math.min(n - 1, Math.max(0, a))], dx = (at(i + 1, j) - at(i - 1, j)) / (2 * R.s), dy = (at(i, j + 1) - at(i, j - 1)) / (2 * R.s), s = (dx - dy) * 1.5 / Math.hypot(1, dx * 1.5, dy * 1.5), o = ((m - 1 - j) * n + i) * 4, h = Math.min(1, at(i, j) / 450), v = s * .62 + h * .16;
+      if (v > 0) { D[o] = 255; D[o + 1] = 226; D[o + 2] = 206; } else { D[o] = 8; D[o + 1] = 4; D[o + 2] = 14; } D[o + 3] = Math.min(190, Math.abs(v) * 330);
+    }
+    g.putImageData(I, 0, 0); return c;
+  }
   paint(W, H, k, tx, ty, pr) {         // everything that does not move
     const c = this.base, g = c.getContext('2d'); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
     this.at0 = { k, tx, ty, W, H };
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#120d16'; g.fillRect(0, 0, W, H); g.setTransform(k, 0, 0, -k, tx, ty);
     g.fillStyle = '#33283a'; g.fill(this.edge); for (const [p, q] of this.look) { g.fillStyle = q; g.fill(p, 'evenodd'); }
+    if (this.w.R) { const R = this.w.R, h = R.s / 2; this.rel = this.rel || this.hills(); g.save(); g.clip(this.edge); g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingQuality = 'high'; g.drawImage(this.rel, tx + (R.x0 - h) * k, ty - (R.y0 + R.ny * R.s - h) * k, R.nx * R.s * k, R.ny * R.s * k); g.restore(); }
     g.lineCap = 'round'; for (const [p, w, q, from] of this.lines) if (k / pr >= from) { g.strokeStyle = q; g.lineWidth = Math.max(w, (w > 8 ? 1 : .5) * pr / k); g.stroke(p); }
     g.fillStyle = '#8d6f7e'; const x0 = -tx / k, x1 = (W - tx) / k, y1 = ty / k, y0 = (ty - H) / k;
     for (const t of this.tiles.values()) if (t.x < x1 + 150 && t.x + 650 > x0 && t.y < y1 + 150 && t.y + 650 > y0) g.fill(t.p, 'evenodd');
@@ -89,7 +98,7 @@ class Map2D {
       g.strokeStyle = '#ffd9a8'; g.beginPath(); g.arc(x, y, R, -Math.PI / 2, -Math.PI / 2 + 6.283 * Math.min(1, sim.shelf(i) / sim.shelfMax[i])); g.stroke();
     }
     for (const b of sim.army || []) {                                     // bridges held by the army: a bar across the road
-      const x = tx + b.x * k, y = ty - b.y * k, l = Math.max(7 * pr, 9 * k) / 9, dx = (b.bx - b.ax) / 2 * l, dy = -(b.by - b.ay) / 2 * l; for (const [c, q] of [['#1c1422', 8], ['#f4ebe4', 4.5]]) { g.strokeStyle = c; g.lineWidth = q * pr; g.beginPath(); g.moveTo(x - dx, y - dy); g.lineTo(x + dx, y + dy); g.stroke(); }
+      const x = tx + b.x * k, y = ty - b.y * k, l = Math.max(7 * pr / Math.hypot(b.bx - b.ax, b.by - b.ay) * 2, k), dx = (b.bx - b.ax) / 2 * l, dy = -(b.by - b.ay) / 2 * l; for (const [c, q] of [['#1c1422', 8], ['#f4ebe4', 4.5]]) { g.strokeStyle = c; g.lineWidth = q * pr; g.beginPath(); g.moveTo(x - dx, y - dy); g.lineTo(x + dx, y + dy); g.stroke(); }
     }
     const X = i => tx + sim.x[i] * k, Y = i => ty - sim.y[i] * k, font = q => { g.font = `600 ${q * pr}px Barlow,system-ui,sans-serif`; }, taken = [];
     const word = (t, x, y, q, c, must) => { font(q); const l = g.measureText(t).width / 2 + 3 * pr, r = [x - l, y - q * pr, x + l, y + 4 * pr]; if (!must && taken.some(o => o[0] < r[2] && o[2] > r[0] && o[1] < r[3] && o[3] > r[1])) return; taken.push(r); g.strokeStyle = '#1c1422d8'; g.lineWidth = 4 * pr; g.strokeText(t, x, y); g.fillStyle = c; g.fillText(t, x, y); };
@@ -100,8 +109,9 @@ class Map2D {
       g.fillStyle = s.shut ? '#8c7f8a' : '#f4ebe4'; g.strokeStyle = '#1c1422'; g.lineWidth = 2 * pr; g.fillRect(x - R, y - R, 2 * R, 2 * R); g.strokeRect(x - R, y - R, 2 * R, 2 * R);
       if (n > 20 || s.shut || this.k > .15) word(s.name.replace(/^Nice /, '') + (s.shut ? ': closed' : n > 20 ? `: ${n.toLocaleString('en')} waiting` : ''), x, y + 17 * pr, 13, '#f4ebe4', n > 20);
     }
-    if (sim.army && this.k > .06) for (const b of sim.army) if (seen(b.x, b.y, 0)) word('Closed by the army', tx + b.x * k, ty - b.y * k - 12 * pr, 13, '#f4ebe4');
+    if (sim.army && this.k > .06) for (const b of sim.army) if (b.name && seen(b.x, b.y, 0)) word('Closed by the army', tx + b.x * k, ty - b.y * k - 12 * pr, 13, '#f4ebe4');
     for (const [t, x, y] of AREAS) if (seen(x, y, 0)) word(t, tx + x * k, ty - y * k, 14, '#f4ebe4');
+    if (this.k > .07) for (const v of sw.hills) if (seen(sw.nx[v], sw.ny[v], 0)) word(`▲ ${Math.round(sw.high[v])} m`, tx + sw.nx[v] * k, ty - sw.ny[v] * k, 12, '#e8cfa6');
     if (seen(-900, -1400, 0)) word('Baie des Anges', tx - 900 * k, ty + 1400 * k, 14, '#9cc3dc');
     g.textAlign = 'left';
     for (const i of sim.diaries.keys()) if (sim.loc[i] !== 2) {
@@ -128,8 +138,8 @@ class Map2D {
     const c = this.dots, g = c.getContext('2d'); if (c.width !== W || c.height !== H || !this.img) { c.width = W; c.height = H; this.img = g.createImageData(W, H); this.px = new Uint32Array(this.img.data.buffer); }
     const P = this.px, S = sim.street; P.fill(0);
     const city = this.k < .2, s = Math.max((city ? 1.3 : 2.1) * pr, k * 1.5), cls = this.cls && this.cls.length >= S.length ? this.cls : (this.cls = new Uint8Array(S.length * 2 + 64));
-    for (let q = 0; q < S.length; q++) { const i = S[q], t = sim.state[i]; cls[q] = t === 2 ? 2 : t === 1 ? 3 : sim.kind[i] === 3 ? 4 : sim.aware[i] ? 1 : 0; }
-    [[0xffffc08c, 1], [0xffffffff, city ? .9 : 1.2], [0xff4ae68a, city ? 1.5 : 1.2], [0xffb46cff, city ? 2 : 1.5], [0xff3c9aff, 1.8]].forEach(([col, m], n) => {
+    for (let q = 0; q < S.length; q++) { const i = S[q], t = sim.state[i]; cls[q] = t === 2 ? 2 : t === 1 ? 3 : sim.kind[i] >= 3 ? sim.kind[i] + 1 : sim.aware[i] ? 1 : 0; }
+    [[0xffffc08c, 1], [0xffffffff, city ? .9 : 1.2], [0xff4ae68a, city ? 1.5 : 1.2], [0xffb46cff, city ? 2 : 1.5], [0xff3c9aff, 1.8], [0xffff96b4, 1.8]].forEach(([col, m], n) => {
       const d = Math.max(1, Math.round(s * m)), h = d >> 1;
       for (let q = 0; q < S.length; q++) {
         if (cls[q] !== n) continue; const i = S[q], a = sim.fine[i] ? alpha : slide, x = (tx + (sim.px[i] + (sim.x[i] - sim.px[i]) * a) * k | 0) - h, y = (ty - (sim.py[i] + (sim.y[i] - sim.py[i]) * a) * k | 0) - h;

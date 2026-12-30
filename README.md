@@ -12,6 +12,7 @@ There is no build step. Opening `index.html` directly from disk does not work, b
 ## What is real and what is made up
 
 - **Real:** building outlines and heights, streets, parks, trees and addresses, from OpenStreetMap through Overture Maps (release 2026-12-16).
+- **Real:** the relief, from EU-DEM (25 m), kept on a 40 m grid. Small steep features come out lower: the Castle hill reaches about 75 m instead of 92 m.
 - **Food shops** are located from OpenStreetMap directly (Overpass). How much each holds is a guess by type of shop.
 - **Estimated:** flats per building. OpenStreetMap has no list of flats, so they come from footprint × floors ÷ 62 m². Of about 267,000 flats, 110,000 are in buildings tagged as housing; the rest are in untagged buildings that look like housing. With 72% of them lived in, that gives about 373,000 residents, slightly more than the real city has.
 - **Typical values, not counts:** lanes, road capacity and speed by type of road, car ownership, trains per hour and places per train.
@@ -19,7 +20,7 @@ There is no build step. Opening `index.html` directly from disk does not work, b
 
 - **Bridges and tunnels:** which roads and tracks are bridges or tunnels, and which passes over which, comes from the map. Heights do not: each level is assumed to be 6 m, with ramps. A few crossings, mostly where ramps run side by side, still sit too close.
 
-The ground is flat, so the hills are missing. Buses and trams are not drawn. The airport and the port are not ways out.
+Buses and trams are not drawn. The airport and the port are not ways out.
 
 ## Two levels of detail
 
@@ -66,6 +67,9 @@ Nothing is scripted after the first person gets the virus. The outcome comes fro
 - **Door barricades:** furniture pushed against the street door, about 25 minutes for one person, faster with up to six. They keep most strangers out. One zombie needs about 3½ minutes to break a full one.
 - **Day one:** people who know go home and stay there. Nobody chooses to fight, block a street or join the militia before 06:00 on the second day; police can still put up barricades.
 - **Staying home:** once hidden at home, people go out only for food, to leave the city, or to join the militia. The exceptions are zombies breaking in and a choice you make for them.
+- **Relief:** walking speed follows Tobler's hiking function (10 % up: 30 % slower; 20 % up: half speed) for people and zombies, also over bridges and through tunnels, which run evenly from end to end. Climbing 100 m costs 3 points of energy and also shortens sprints. Routes are the quickest on foot, uphill and downhill counted separately.
+- **Hills as refuges:** zombies with nothing to hunt avoid climbing (assumption, `climb` in `js/sim.js`); a sound draws them up all the same. People caught away from home can choose a hill within 3 km, at least 40 m above them, and shelter in a building there. Slopes do not affect cars, sound or long sight lines.
+- **Soldiers:** 2,000 ("Set up"), from half an hour after the 10,000 infected, in teams of six by truck. Every ten minutes the squares of 192 m where at least 20 zombies are (scaled) count as contaminated, and the teams block the first streets on every way out, up to 300 m further. They repair, shoot what comes to the barricade, and move outwards when a street is overrun.
 - **The Var bridges:** once 10,000 people are infected ("Set up"; scaled to the share simulated), the army closes the Pont Napoléon III, the motorway bridge, the M6202 bis bridge and the railway west. Nobody crosses in either direction; half the coastal trains stop. The hills and the coast road east stay open.
 - **Bravery** (0–100): from the second day, brave people at home may join the militia and man barricades nearby; brave people caught outside may also fight or block a street. The others stay hidden. The average is in "Set up".
 - **Police** go in 15 minutes after the alarm and hunt zombies. When there are more than three zombies per officer (adjustable), they stop hunting, go to the areas with most safe people indoors, and block and man the streets around them.
@@ -83,9 +87,11 @@ All rates are in `js/sim.js` and `js/traffic.js`.
 | `js/traffic.js` | cars, trains and the flight from the city |
 | `js/view3d.js`, `js/map2d.js`, `js/app.js` | 3D view, 2D map, interface |
 | `tools/fetch_map.py`, `tools/fetch_shops.py`, `tools/build_map.py` | download the map and build `data/nice.json` |
+| `tools/build_relief.py` | add the ground heights to `data/nice.json` |
+| `js/army.js` | soldiers: contaminated areas, their perimeter, who goes where |
 | `tests/check.js`, `tests/run.js` | consistency checks; a run in the terminal |
 | `tests/compare.js` | detailed level against coarse level |
 
 To move elsewhere, change the centre and boxes at the top of both scripts in `tools/`. Some names in the engine and labels on the map are specific to Masséna.
 
-Map data © OpenStreetMap contributors, ODbL. Three.js is MIT licensed.
+Map data © OpenStreetMap contributors, ODbL. Relief: EU-DEM, © European Union, Copernicus Land Monitoring Service, through the Terrain Tiles on AWS. Three.js is MIT licensed.
