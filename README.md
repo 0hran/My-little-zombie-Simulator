@@ -8,6 +8,8 @@ A 2D map shows the city; a 3D street view shows one square kilometre of it. Clic
 
 In 3D, people look like people: ordinary clothes for civilians, the real French uniforms for police, soldiers and firefighters, and the undead are the same people covered in blood. A bite shows as blood on one arm. On the 2D map, dots keep colours: civilians white, bitten pink, zombies purple, police blue, soldiers green, firefighters red.
 
+On a computer that struggles, the 3D view changes by itself to simple figures in the colours of the map, without shadows. "3D pictures" in "Set up" chooses one or the other.
+
 One person in ten is simulated by default; "Set up" goes up to everyone.
 
 ## Run it
@@ -119,6 +121,7 @@ All rates are in `js/sim.js` and `js/traffic.js`.
 | `js/traffic.js` | cars, trains and the flight from the city |
 | `js/view3d.js`, `js/map2d.js`, `js/app.js` | 3D view, 2D map, interface |
 | `js/figures.js`, `js/models.js` | the people in 3D: poses, clothes, blood, four levels of detail; the bodies are made by `tools/build_people.py` |
+| `js/plain.js` | the light 3D view: simple figures and vehicles, no shadows |
 | `js/vehicles.js` | cars, the firefighters' van, trams, trains and boats in 3D, drawn when the page starts |
 | `js/worker.js`, `js/host.js`, `js/link.js` | the engine on a core of its own, and what passes between it and the page. Without workers (or with `#one-core` in the address) it runs inside the page |
 | `tools/fetch_map.py`, `tools/fetch_shops.py`, `tools/build_map.py` | download the map and build a file in `data/`; for the other regions add `cannes`, `grasse` or `menton` as last argument (`tools/regions.py`) |

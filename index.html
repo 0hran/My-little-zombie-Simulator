@@ -182,6 +182,7 @@
     <label>Bitten people who reveal it and hide alone (the others hide it among people) <output id="o-iso"></output><input id="iso" type="range" min="0" max="100" step="1"></label>
     <label class="row"><input id="alert" type="checkbox"> The authorities close the city: nobody gets in any more</label>
     <label>People simulated <i class="nx">next run</i> <select id="density"><option value="10">1 in 10</option><option value="25">1 in 4</option><option value="50">1 in 2</option><option value="100">everyone, up to 420,000: needs a fast computer</option></select></label>
+    <label>3D pictures <select id="look3"><option value="auto">automatic: light when the computer struggles</option><option value="full">detailed people and vehicles</option><option value="light">light: simple figures, faster</option></select></label>
     <label>Length <select id="days"><option value="1">1 day</option><option value="7">1 week</option><option value="30">1 month</option><option value="90">3 months</option><option value="365">1 year</option></select></label>
     <label>Random seed <i class="nx">next run</i> <input id="seed" type="number" min="1" max="99999"></label>
     <div class="acts"><button type="button" id="defaults">Defaults</button><button type="button" id="cancel">Cancel</button><button type="button" id="again">Start a new run</button><button class="main">Apply</button></div>
@@ -233,6 +234,7 @@
 <script src="js/models.js"></script>
 <script src="js/figures.js"></script>
 <script src="js/vehicles.js"></script>
+<script src="js/plain.js"></script>
 <script src="js/view3d.js"></script>
 <script src="js/map2d.js"></script>
 <script src="js/host.js"></script>

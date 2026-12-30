@@ -26,12 +26,12 @@ function start(from, resume) {                 // the engine makes a new city; `
   ready.asked = false; jump = from; chosen = ''; who = selected = cam = -1; $('wide').hidden = true; link.start({ ...opts }, resume);
 }
 function ready(s) {
-  sim = s; $('load').hidden = !!d3; $('where').textContent = world.place.centre; $('few').hidden = sim.o.density >= 100; $('few').textContent = `${Math.round(sim.o.density)}% of the population simulated`;
+  sim = s; waiting(); $('where').textContent = world.place.centre; $('few').hidden = sim.o.density >= 100; $('few').textContent = `${Math.round(sim.o.density)}% of the population simulated`;
   homes = new Map();
   for (let i = 0; i < sim.people; i++) if (sim.home[i] >= 0) { const k = sim.home[i] * 10000 + sim.homeUnit[i]; homes.has(k) ? homes.get(k).push(i) : homes.set(k, [i]); }
   if (d3) d3.reset(sim); look(0, 0, 190, true); chart.at = -1;
   arm(false); $('begin').hidden = false; $('beginb').querySelectorAll('button').forEach(b => { b.disabled = false; }); followPerson(-1); setFollow(true); play(false); shares(); panel(); cast();
-  if (sim.resumed) { jump = 0; opts = { ...sim.o, start: 'none' }; delete opts.origin; $('begin').hidden = sim.begun; note(`Your run goes on from ${stamp(sim.t)}. Press Play.`); if (sim.zero >= 0 && sim.loc[sim.zero] !== Z.AWAY) look(sim.x[sim.zero], sim.y[sim.zero], 110, true); }
+  if (sim.resumed) { jump = 0; opts = { ...sim.o, start: 'none' }; delete opts.origin; $('begin').hidden = sim.begun; if (hot0 && hot0.on) { hot0.on = false; const b = document.querySelector(`#speeds [data-s="${hot0.speed}"]`); if (b) b.click(); else play(true); note('The page was updated. Your run goes on.'); } else note(`Your run goes on from ${stamp(sim.t)}. Press Play.`); if (sim.zero >= 0 && sim.loc[sim.zero] !== Z.AWAY) look(sim.x[sim.zero], sim.y[sim.zero], 110, true); }
   if (sim.moved) { $('begin').hidden = true; regions(); note(`${stamp(sim.t)}: you now see ${world.place.title}.`); if (sim.zero >= 0 && sim.loc[sim.zero] !== Z.AWAY) look(sim.x[sim.zero], sim.y[sim.zero], 190, true); link.call('keep'); if (again) play(true); again = false; }
   if (!sim.begun && !ready.asked) { ready.asked = true; virus(); }             // first the virus, then where it starts
 }
@@ -288,7 +288,7 @@ function loop(now) {
   const alpha = Math.min(1, acc), slide = Math.max(0, Math.min(1, (sim.t - sim.lastCoarse + acc) / sim.coarseDt));
   for (const [i, k] of sim.riding) if (sim.trucks[k] && sim.loc[i] === Z.VEHICLE) { const q = world.onWay(sim.trucks[k], sim.focus ? sim.t + alpha : sim.lastCoarse + slide * sim.coarseDt); sim.x[i] = sim.px[i] = q[0]; sim.y[i] = sim.py[i] = q[1]; }      // whoever rides in a fire engine is where the engine is drawn
   if (now - chased > 250) { chased = now; chase(); }
-  if (view !== 'map' && d3) try { d3.render(alpha, now, slide); if (d3.failed) { d3.failed = 0; $('load').hidden = true; } } catch (e) { if (!d3.failed) { d3.failed = 1; console.error(e); $('load').textContent = 'The 3D view has a problem here. The map still works.'; $('load').hidden = false; } }      // a fault in 3D never stops the map
+  pace(now); if (view !== 'map' && d3) try { d3.render(alpha, now, slide); if (d3.failed) { d3.failed = 0; $('load').hidden = true; } } catch (e) { if (!d3.failed) { d3.failed = 1; console.error(e); $('load').textContent = 'The 3D view has a problem here. The map still works.'; $('load').hidden = false; } }      // a fault in 3D never stops the map
   if (view !== 'd3' && (sim.street.length < 15000 || view === 'map' || tick++ % 2 === 0)) map.render(sim, sim.ill, selected, d3, alpha, slide);
 }
 
@@ -419,29 +419,44 @@ function views() {                     // both pictures, for the region that `wo
     visit(x, y); if (p >= 0) pickPerson(p); else select(b);
   });
   if (was) { map.living = was.living; map.sound = was.sound; }
-  try { d3 = new View3D(fresh('gl'), world); } catch (e) { console.error(e); }
-  $('load').hidden = !!d3;
-  if (!d3) $('load').textContent = 'This browser cannot show the 3D view (WebGL is off). The map still works.';
-  else {
-    let p = null; const c = $('gl'); d3.living = map.living;
-    c.addEventListener('pointerdown', e => { held = true; p = [e.clientX, e.clientY]; if (cam >= 0) own = true; else setFollow(false); });
-    c.addEventListener('wheel', () => { if (cam >= 0) own = true; else setFollow(false); }, { passive: true });
-    c.addEventListener('pointerup', e => { if (p && Math.hypot(e.clientX - p[0], e.clientY - p[1]) < 5) { if (aimed) { const g = d3.spot(e.clientX, e.clientY); if (g) place(...g); p = null; return; } const q = d3.person(e.clientX, e.clientY); q >= 0 ? pickPerson(q) : select(d3.pick(e.clientX, e.clientY)); } p = null; });
-  }
-  const P = world.place; $('title').textContent = `Zombie outbreak in ${P.title}`; $('area').innerHTML = '<option value="">Switch to…</option>' + world.areas.map((a, i) => `<option value="${i}"></option>`).join(''); world.areas.forEach((a, i) => { $('area').options[i + 1].textContent = a[0]; });
+  solid(fresh('gl')); const P = world.place; $('title').textContent = `Zombie outbreak in ${P.title}`;
+  $('area').innerHTML = '<option value="">Switch to…</option>' + world.areas.map((a, i) => `<option value="${i}"></option>`).join(''); world.areas.forEach((a, i) => { $('area').options[i + 1].textContent = a[0]; });
   $('beginb').replaceChildren(...[...world.starts.map(s => [s.id, s.label]), ['person', 'Choose a person']].map(([id, label]) => { const b = document.createElement('button'); b.dataset.at = id; b.textContent = label; return b; }));
   $('beginr').innerHTML = Object.values(Z.PLACES).map(q => `<button data-r="${q.id}" aria-pressed="${q === P}">${q.title}</button>`).join('');
 }
 for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { held = false; });
+/* ---- the 3D picture: detailed, or light for computers that struggle ---- */
+const mem = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };      // not every page may remember
+const little = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4 || mem.get('zombies-weak') === '1';
+let taste = mem.get('zombies-3d') || 'auto', weak = little || mem.get('zombies-up') === '1', slow = 0, seen3 = 0, lost = 0;      // 'zombies-up' still there: last time the page ended in a crash
+const lean = () => taste === 'light' || (taste === 'auto' && weak);
+function solid(c) {
+  d3 = null; try { if (lost < 3) d3 = new View3D(c, world, lean()); } catch (e) { console.error(e); } slow = 0; seen3 = 0; waiting(); if (!d3) return;
+  let p = null; d3.living = map.living; c.addEventListener('webglcontextlost', () => { if (!d3 || d3.canvas !== c) return; lost++; weak = true; mem.set('zombies-weak', '1'); if (taste === 'full') taste = 'auto'; setTimeout(again3, 500, 'The graphics card gave up: the 3D view goes on with simple figures.'); });
+  c.addEventListener('pointerdown', e => { held = true; p = [e.clientX, e.clientY]; if (cam >= 0) own = true; else setFollow(false); });
+  c.addEventListener('wheel', () => { if (cam >= 0) own = true; else setFollow(false); }, { passive: true });
+  c.addEventListener('pointerup', e => { if (p && Math.hypot(e.clientX - p[0], e.clientY - p[1]) < 5) { if (aimed) { const g = d3.spot(e.clientX, e.clientY); if (g) place(...g); p = null; return; } const q = d3.person(e.clientX, e.clientY); q >= 0 ? pickPerson(q) : select(d3.pick(e.clientX, e.clientY)); } p = null; });
+}
+function again3(why) {                 // draws the 3D view anew, from the same place
+  const o = d3, v = o && [o.cam.position.clone(), o.ctl.target.clone(), o.follow, o.chosen], c = $('gl'), n = c.cloneNode(); d3 = null; if (o) { o.r.dispose(); o.r.forceContextLoss(); } c.replaceWith(n); solid(n);
+  if (d3 && sim) { d3.reset(sim); if (v) { d3.cam.position.copy(v[0]); d3.ctl.target.copy(v[1]); d3.follow = v[2]; d3.chosen = v[3]; } shares(); } if (why) note(why);
+}
+function waiting() { $('load').hidden = !!d3 && !!sim; if (!d3) $('load').textContent = lost > 2 ? 'The graphics card cannot keep up with the 3D view. The map still works.' : 'This browser cannot show the 3D view (WebGL is off). The map still works.'; else if (!sim) $('load').textContent = 'Preparing the city and its people… This can take a minute on a slow computer.'; }
+function pace(now) {                   // under about 14 pictures a second for a while: the light view
+  const dt = now - seen3; seen3 = now; if (taste !== 'auto' || weak || !d3 || view === 'map' || document.hidden || dt > 2000) { slow = 0; return; } slow = Math.max(0, slow + (dt > 70 ? dt : -2 * dt)); if (slow > 6000) { weak = true; mem.set('zombies-weak', '1'); again3('Your computer struggles with the detailed 3D view, so it now shows simple figures. You can change this in “Set up”.'); }
+}
+$('look3').value = taste; $('look3').onchange = () => { taste = $('look3').value; mem.set('zombies-3d', taste); mem.set('zombies-weak', '0'); weak = false; lost = 0; if (d3 ? d3.light !== lean() : true) again3(); };
+addEventListener('pagehide', () => mem.set('zombies-up', '0'));
 let going = false;
 async function go(id) {                // before the outbreak: start there. Afterwards: take the outbreak along, this region becomes a few numbers
   if (going || id === world.place.id || !Z.PLACES[id]) return; going = true; const on = !!sim.begun, ran = on && playing, P = Z.PLACES[id]; play(false); aim(''); arm(false); $('begin').hidden = true; $('regs').hidden = true; $('load').hidden = false; $('load').textContent = `Loading the map of ${P.title}…`;
   try {
-    const raw = await fetchMap(id); sim = null; views(); $('load').hidden = !!d3 && !on; if (on) $('load').textContent = `Going to ${P.title}…`;
+    const raw = await fetchMap(id); sim = null; views(); if (on) $('load').textContent = `Going to ${P.title}…`;
     jump = on ? 0 : 8380; chosen = ''; who = selected = cam = -1; $('wide').hidden = true; again = ran; link.go(world, raw, { ...opts }, on);
   } catch (e) { console.error(e); $('load').hidden = !!d3; note(`The map of ${P.title} could not be loaded.`); }
   going = false;
 }
+function fault(e) { play(false); $('load').hidden = false; $('load').textContent = `The simulation stopped because of a fault (${e}). Reload the page: your run goes on from where it was last saved.`; }
 let again = false;                     // goes on by itself after a change of region
 function regions() {
   $('regb').setAttribute('aria-expanded', !$('regs').hidden); if ($('regs').hidden) return; const l = sim.sums.regions, here = l.find(q => q.here).id;
@@ -452,20 +467,20 @@ $('regb').onclick = () => { sheet(''); $('regs').hidden = !$('regs').hidden; $('
 $('regl').onclick = $('beginr').onclick = e => { const b = e.target.closest('button'); if (b && b.dataset.r) go(b.dataset.r); };
 let hot0 = null;
 async function boot(saved) {
-  hot0 = saved;
+  hot0 = saved; if (saved) weak = little;      // the page was updated, not ended by a crash
   if (saved && saved.opts) opts = saved.opts;
   opts.start = 'none'; delete opts.origin;      // the viewer chooses on the page
   if (!opts.density || !opts.picked) opts.density = light;      // a number of people the viewer has not chosen follows the default
   if (opts.choices && opts.choices.length < Z.DEFAULTS.choices.length) delete opts.choices;
   const id = (hot0 && hot0.region) || await ZHost.base(o => o.get('where')), raw = await fetchMap(Z.PLACES[id] ? id : 'nice');
-  link = new ZLink(world, { ready, step }, () => ({ ids: [who, cam], sel: selected, sound: !!map.sound })); const opened = link.open(raw); views();
+  link = new ZLink(world, { ready, step, fault }, () => ({ ids: [who, cam], sel: selected, sound: !!map.sound })); const opened = link.open(raw); views();
   document.addEventListener('visibilitychange', () => { if (document.hidden && sim && sim.begun) link.call('keep'); });
   await opened; start(8380, true);         // the page opens at 08:19, and waits for the viewer to say where it starts
   window.app = { get sim() { return sim; }, get d3() { return d3; }, map, select, stage, visit, link, jump: t => { jump = t; } };
-  last = performance.now(); requestAnimationFrame(loop);
+  last = performance.now(); mem.set('zombies-up', '1'); addEventListener('pageshow', () => mem.set('zombies-up', '1')); requestAnimationFrame(loop);
 }
 const hot = window.claude && window.claude.hot;
-if (hot && hot.snapshot) hot.snapshot(() => ({ opts, region: world && world.place.id }));
+if (hot && hot.snapshot) hot.snapshot(() => { if (sim && sim.begun) link.call('keep'); return { opts, region: world && world.place.id, on: !!(sim && sim.begun && playing), speed }; });
 const fail = e => { console.error(e); $('load').hidden = false; $('load').textContent = 'The map could not be loaded. If you opened the file directly, run a local web server (see the README).'; };
 hot && hot.ready ? hot.ready(s => boot(s).catch(fail)) : boot(hot && hot.data).catch(fail);
 }

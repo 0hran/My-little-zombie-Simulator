@@ -2,10 +2,10 @@
    x = east, y = up, z = south. */
 'use strict';
 class View3D {
-  constructor(canvas, world) {
-    this.canvas = canvas; this.w = world; this.d = world.d; this.follow = true;
-    const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: true });
-    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap; r.shadowMap.autoUpdate = false;
+  constructor(canvas, world, light) {            // light: simple figures and vehicles, no shadows, one picture point per screen point
+    this.canvas = canvas; this.w = world; this.d = world.d; this.follow = true; this.light = !!light;
+    const r = this.r = new THREE.WebGLRenderer({ canvas, antialias: !light });
+    r.shadowMap.enabled = !light; r.shadowMap.type = THREE.PCFSoftShadowMap; r.shadowMap.autoUpdate = false;
     r.outputEncoding = THREE.sRGBEncoding;
     this.scene = new THREE.Scene(); this.scene.fog = new THREE.Fog(0xffffff, 500, 1700);
     this.cam = new THREE.PerspectiveCamera(42, 1, .5, 4000);
@@ -245,7 +245,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
   }
   crowd() {
     const box = (w, h, d, x, y, z, rx) => { const g = new THREE.BoxGeometry(w, h, d); if (rx) g.rotateX(rx); return g.translate(x, y, z); };
-    this.people = new Figures(this.scene, PEOPLE); this.fleet = new Vehicles(this.r, this.scene);
+    const join = l => this.merge(l); this.people = this.light ? new PlainFigures(this.scene, join) : new Figures(this.scene, PEOPLE); this.fleet = this.light ? new PlainVehicles(this.scene, join) : new Vehicles(this.r, this.scene);
     const plank = (y, r) => { const g = new THREE.BoxGeometry(3.4, .34, .16); g.rotateZ(r); return g.translate(0, y, 0); };
     this.planks = new THREE.InstancedMesh(this.merge([[plank(.7, .12), 0xc98a45], [plank(1.4, -.14), 0xb87838], [plank(2.1, .08), 0xd79a55], [box(1.1, 1.2, .9, -.9, .6, .2), 0x8a5a34], [box(.9, .8, .9, .7, .4, .3), 0x6f7f96]]), new THREE.MeshLambertMaterial({ vertexColors: true }), 4000);
     this.planks.frustumCulled = false; this.scene.add(this.planks); this.dummy = new THREE.Object3D();
@@ -321,7 +321,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
   render(alpha, now, slide) {
     const s = this.sim, w = this.canvas.clientWidth, h = this.canvas.clientHeight;
     if (!s || !w || !h) return;
-    const pr = Math.min(2, devicePixelRatio || 1);
+    const pr = Math.min(this.light ? 1 : 2, devicePixelRatio || 1);
     if (this.sw !== w || this.sh !== h || this.pr !== pr) { this.sw = w; this.sh = h; this.pr = pr; this.r.setPixelRatio(pr); this.r.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix(); }
     if (this.focusAt) {
       const el = Math.min(1, (now - (this.was || now)) / 1000), k = 1 - Math.exp(-3.6 * el), dx = this.focusAt.clone().sub(this.ctl.target).multiplyScalar(k);

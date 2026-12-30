@@ -52,13 +52,13 @@ class Link {
       try { w = new Worker('js/worker.js'); } catch (e) { return no(e); }
       const late = setTimeout(no, 15000); w.onerror = e => { clearTimeout(late); no(e); }; w.onmessage = () => { clearTimeout(late); ok(w); };
     });
-    if (this.worker) { this.worker.onmessage = e => this.hear(e.data); this.worker.onerror = e => { console.error('Simulation: ' + e.message); this.pending = false; }; this.worker.postMessage({ k: 'world', data }, [data]); }
+    if (this.worker) { this.worker.onmessage = e => this.hear(e.data); this.worker.onerror = e => { console.error('Simulation: ' + e.message); this.pending = false; if (!this.sim || this.first) { this.worker.terminate(); this.worker = null; this.host = new ZHost(m => this.hear(m), true); this.host.on({ k: 'world', world: this.world }); this.back = []; if (this.last) this.start(...this.last); } else this.on.fault(e.message); }; this.worker.postMessage({ k: 'world', data }, [data]); }
     else { this.host = new ZHost(m => this.hear(m), true); this.host.on({ k: 'world', world: this.world }); }
   }
   /* Another region: its map goes to the engine, which then either starts afresh or takes the outbreak along. */
   go(world, data, opts, move) { this.world = world; if (this.worker) this.worker.postMessage({ k: 'world', data }, [data]); else this.host.on({ k: 'world', world }); this.start(opts, false, move); }
   send(m) { const move = this.back; this.back = []; if (move.length) m.back = move; if (this.worker) this.worker.postMessage(m, move); else this.host.on(m); }
-  start(opts, resume, move) { this.run++; this.pending = false; this.wait.clear(); this.send({ k: 'new', run: this.run, opts, resume, move, ...this.asks() }); }
+  start(opts, resume, move) { this.last = [opts, resume, move]; this.run++; this.pending = false; this.wait.clear(); this.send({ k: 'new', run: this.run, opts, resume, move, ...this.asks() }); }
   step(m) { this.pending = true; this.send({ k: 'step', ...m, ...this.asks() }); }
   call(f, ...a) { return new Promise(ok => { this.wait.set(++this.id, ok); this.send({ k: 'do', id: this.id, f, a, ...this.asks() }); }); }
   hear(m) {

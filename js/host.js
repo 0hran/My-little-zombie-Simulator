@@ -8,7 +8,7 @@ const Z = root.ZSim, now = () => performance.now();
 const base = f => new Promise(ok => {
   try {
     const q = indexedDB.open('zombies-nice', 1); q.onupgradeneeded = () => q.result.createObjectStore('runs'); q.onerror = q.onblocked = () => ok(null);
-    q.onsuccess = () => { const db = q.result; try { const T = db.transaction('runs', 'readwrite'), r = f(T.objectStore('runs')); T.oncomplete = () => { db.close(); ok(r.result); }; T.onerror = T.onabort = () => { db.close(); ok(null); }; } catch (e) { console.warn('Run not kept: ' + e.message); db.close(); ok(null); } };
+    q.onsuccess = () => { const db = q.result; try { const T = db.transaction('runs', 'readwrite'), r = f(T.objectStore('runs')); T.oncomplete = () => { db.close(); ok(r.result); }; T.onabort = () => { console.warn('Run not kept: ' + (T.error && T.error.message)); db.close(); ok(null); }; } catch (e) { console.warn('Run not kept: ' + e.message); db.close(); ok(null); } };
   } catch (e) { ok(null); }
 }), KEEP = 1;
 
@@ -24,10 +24,12 @@ class Host {
   }
   sign() { return [KEEP, this.w.n, this.w.d.buildings.length, this.w.d.edges ? this.w.d.edges.length : 0].join(); }      // another map cannot go on with it
   async resume(m) {                   // takes up the run left behind, if there is one
-    const q = await base(o => o.get('last')); if (q && q.sign === this.sign()) { try { return this.begin({ ...m, opts: q.run.o0 }, q.run); } catch (e) { console.error(e); } } this.begin(m);
+    const q = await base(o => o.get('last')); if (q && q.sign === this.sign()) { try { for (let k = 0; k < (q.parts || 0); k++) Object.assign(q.run, await base(o => o.get('last.' + k))); return this.begin({ ...m, opts: q.run.o0 }, q.run); } catch (e) { console.error(e); } } this.begin(m);
   }
   keep() {                            // now and then, and when the page asks
-    const s = this.s; if (!s || !this.begun() || s.t === this.keptT) return; this.keptT = s.t; this.keptAt = now(); base(o => o.put(this.w.place.id, 'where') && o.put({ sign: this.sign(), region: this.w.place.id, run: s.save() }, 'last'));
+    const s = this.s; if (!s || !this.begun() || s.t === this.keptT) return; this.keptT = s.t; this.keptAt = now(); const run = s.save(), parts = []; let size = Infinity;
+    for (const k in run) if (ArrayBuffer.isView(run[k])) { if (size + run[k].byteLength > 5e7) { parts.push({}); size = 0; } size += run[k].byteLength; parts[parts.length - 1][k] = run[k]; delete run[k]; }      // browsers refuse more than 133 MB in one piece, and the whole city takes twice that. Only plain arrays of numbers go apart: other things point at each other
+    base(o => { o.put(this.w.place.id, 'where'); parts.forEach((q, k) => o.put(q, 'last.' + k)); return o.put({ sign: this.sign(), region: this.w.place.id, run, parts: parts.length }, 'last'); });
   }
   begun() { return this.s.zero >= 0 || this.s.reg.begun; }
   do_keep() { this.keep(); }
@@ -103,14 +105,14 @@ class Host {
     for (let q = 0, a = 0, b = 0; q < n; q++) {
       const i = S[q], x = s.x[i], y = s.y[i]; I[q] = i;
       P[a++] = x; P[a++] = y; P[a++] = s.px[i]; P[a++] = s.py[i]; P[a++] = x > g.x0 && x < g.x1 && y > g.y0 && y < g.y1 ? s.up(i) : 0; P[a++] = s.head[i];
-      U[b++] = s.state[i]; U[b++] = s.mode[i]; U[b++] = s.brigade.has(i) || s.rig.has(i) ? 3 : s.aware[i]; U[b++] = s.fine[i];
+      U[b++] = s.state[i]; U[b++] = s.mode[i]; U[b++] = s.brigade && s.brigade.has(i) || s.rig.has(i) ? 3 : s.aware[i]; U[b++] = s.fine[i];
     }
     m.street = { n, I, P, U };
     const w = new Set([...this.ids, ...s.diaries.keys()]); if (s.zero >= 0) w.add(s.zero); w.delete(-1); this.watch = w;
     m.watch = [...w].map(i => [i, s.x[i], s.y[i], s.px[i], s.py[i], s.loc[i] === Z.STREET ? s.up(i) : 0, s.head[i], s.state[i], s.loc[i], s.bld[i], s.fine[i]]);
     m.shots = s.shots.filter(q => s.t - q.t < 3).map(q => ({ ...q }));
     m.trams = s.trams.map(v => [v.l, v.s0, v.s1, v.t0, v.t1, v.riders.length, v.sick ? 1 : 0]);
-    m.trucks = s.engines(); m.riding = s.riding(w);
+    m.trucks = s.engines(); m.riding = s.riding ? s.riding(w) : [];
     m.begun = this.begun(); m.foreign = s.foreign; m.zero = s.zero; m.night = s.night;
     const last = s.noises[s.noises.length - 1]; if (last !== this.noise) { this.noise = last; m.noises = s.noises.slice(); }
     if (s.t >= this.carsAt + 4 || s.lastCoarse !== this.coarse || s.t < this.carsAt) {
