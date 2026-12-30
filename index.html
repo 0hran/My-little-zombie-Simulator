@@ -2,15 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Zombie day in Masséna</title>
-<meta name="claude:search" content="An interactive zombie outbreak simulation set around Place Masséna in Nice, France, over up to a year. A 3D street view of real OpenStreetMap buildings sits beside a zoomed-out 2D infection map, with playback controls, a timeline and a panel showing the flats in each building. People have energy, fitness, trust and food, and can be tracked by name with a diary. Each person chooses to hide, barricade, flee, fight or warn others. Dark plum interface with blue people, white informed people, pink bitten and green zombies. Also: zombie simulator, epidemic city simulation.">
+<title>Zombie outbreak in Nice</title>
+<meta name="claude:search" content="An interactive zombie outbreak simulation of the whole city of Nice, France, over up to a year, on real OpenStreetMap streets and buildings. A zoomed-out 2D map shows every infected building, traffic jams and crowded railway stations; clicking it switches a detailed 3D street view between areas such as Masséna, Garibaldi or Gambetta, like security cameras. People hide at home, barricade, fight, or flee by car, train or on foot. Characters can be tracked by name with a diary. Dark plum interface with blue people, pink bitten and green zombies. Also: zombie simulator, epidemic and evacuation simulation.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header>
-  <h1>Zombie day in Masséna</h1>
+  <h1>Zombie outbreak in Nice</h1>
   <output id="clock">06:00</output>
   <dl id="stats"></dl>
   <div class="seg" id="views" role="group" aria-label="View">
@@ -23,14 +23,16 @@
     <p id="load">Loading the map of Nice…</p>
     <div class="over">
       <button id="follow" aria-pressed="true">Follow the outbreak</button>
-      <button id="square">Place Masséna</button>
+      <span class="tag">3D: <b id="where">Masséna</b></span>
+      <select id="area" aria-label="Switch the 3D view to another area"></select>
       <button id="fp" aria-pressed="true" hidden></button>
     </div>
     <aside id="bld" hidden></aside>
   </section>
   <section id="map" aria-label="2D map">
     <canvas id="cv"></canvas>
-    <div class="over"><button id="fit">Whole area</button></div>
+    <div class="over"><button id="fit">Whole city</button><button id="zoomin">Area in 3D</button><span class="tag" id="few" hidden></span></div>
+    <p class="hint">Click the map to show that place in 3D</p>
     <p class="cred">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, <a href="https://overturemaps.org">Overture Maps</a></p>
   </section>
 </main>
@@ -48,7 +50,7 @@
     <button id="tableb">Log and figures</button>
     <button id="setb">Set up</button>
   </div>
-  <div class="low"><div id="chart"><svg id="svg" role="img" aria-label="People in the area over the day, by state"></svg><div id="tip" hidden></div></div>
+  <div class="low"><div id="chart"><svg id="svg" role="img" aria-label="People in the city over time, by state"></svg><div id="tip" hidden></div></div>
   <div id="doing" hidden></div>
   </div>
 </footer>
@@ -66,13 +68,20 @@
     <label>Food at home at the start <output id="o-pantry"></output><input id="pantry" type="range" min="1" max="60" step="1"></label>
     <label>People who know: run when they see a zombie <output id="o-flee"></output><input id="flee" type="range" min="0" max="100" step="1"></label>
     <label>People who don’t know: go closer to look <output id="o-curious"></output><input id="curious" type="range" min="0" max="100" step="1"></label>
-    <label>Police officers, if they respond <output id="o-police"></output><input id="police" type="range" min="0" max="400" step="10"></label>
+    <label>Police officers, if they respond <output id="o-police"></output><input id="police" type="range" min="0" max="3000" step="50"></label>
+    <h3>When the whole city knows</h3>
+    <label>Everyone knows after this many people are bitten <output id="o-alarm"></output><input id="alarm" type="range" min="10" max="5000" step="10"></label>
+    <label>Households that try to leave the city (the others mostly hide at home) <output id="o-exodus"></output><input id="exodus" type="range" min="0" max="100" step="5"></label>
+    <label>Households with a car <output id="o-cars"></output><input id="cars" type="range" min="0" max="100" step="5"></label>
+    <label>Trains an hour at each main station <output id="o-trains"></output><input id="trains" type="range" min="0" max="20" step="1"></label>
+    <label>Free places on each train <output id="o-seats"></output><input id="seats" type="range" min="100" max="2000" step="50"></label>
     <h3>What people choose once they know</h3>
     <div id="mix" class="mix"></div>
     <h3>What people do when food runs out</h3>
     <div id="mixf" class="mix"></div>
     <label>Bitten people who reveal it and hide alone (the others hide it among people) <output id="o-iso"></output><input id="iso" type="range" min="0" max="100" step="1"></label>
-    <label class="row"><input id="alert" type="checkbox"> Authorities respond: phone alert, cordon, police</label>
+    <label class="row"><input id="alert" type="checkbox"> Authorities respond: police, and nobody gets in any more</label>
+    <label>People simulated <select id="density"><option value="100">everyone, about 420,000</option><option value="50">1 in 2</option><option value="25">1 in 4, for phones and slower computers</option><option value="10">1 in 10</option></select></label>
     <label>Length <select id="days"><option value="1">1 day</option><option value="7">1 week</option><option value="30">1 month</option><option value="90">3 months</option><option value="365">1 year</option></select></label>
     <label>New zombies can run for <select id="run"><option value="0">never</option><option value="0.0416667">their first hour</option><option value="1">their first day</option><option value="7">their first week</option><option value="9999">always</option></select></label>
     <label>Chasing speed while they can run <output id="o-runspeed"></output><input id="runspeed" type="range" min="2.5" max="8" step="0.1"></label>
@@ -85,7 +94,10 @@
   <h2>What happened</h2><ol id="log"></ol>
   <h2>Food</h2><p id="foodlog"></p><h2>Figures over time</h2><div class="scroll"><table id="table"></table></div>
   <h2>How it is modelled</h2>
-  <p>Building outlines, heights, streets and trees come from OpenStreetMap through Overture Maps. OpenStreetMap does not list flats, so the number per building is estimated from footprint, floors and an average flat of 62 m². Buildings with no use tag that look like housing are counted as housing. Each person who sees a zombie, hears a warning or shares a building with one weighs six choices (go home, hide, barricade, leave, fight, warn others) against their situation. People, their daily routines and how the infection behaves are invented. The ground is flat.</p>
+  <p>Building outlines, heights, streets and trees come from OpenStreetMap through Overture Maps. OpenStreetMap does not list flats, so the number per building is estimated from footprint, floors and an average flat of 62 m². Buildings with no use tag that look like housing are counted as housing. Each person who sees a zombie, hears a warning or shares a building with one weighs what to do (hide at home, hide nearby, barricade, block a street, flee the city, fight, warn others) against their situation. People, their daily routines and how the infection behaves are invented. The ground is flat: the hills of Nice are missing.</p>
+  <p>Everyone has a home: residents in the city, commuters and visitors outside it. Once enough people are bitten, the whole city hears within about 45 minutes. Most people then go home and stay there; some households pack and leave by car, by train or on foot, the bitten among them.</p>
+  <p>Traffic: each stretch of road holds a limited number of cars and lets a limited number through, so queues build up and spread backwards. Drivers take the fastest way they know and learn about jams every five minutes. Lanes and flows are typical values by type of road, not counts. Trains leave the real stations with a fixed number of free places. Buses and trams are not drawn. The airport and the port are not ways out.</p>
+  <p>With fewer people simulated, roads and trains carry fewer too, so that jams stay about the same.</p>
   <p>What the 3D camera shows, at speeds up to ×300, runs in one-second steps with sight lines and collisions. Everything else, and everything at faster speeds, runs as a simpler 2D model fitted to give similar outbreaks. So the same seed can play out differently depending on where you look.</p>
   <p>Noise: walking is heard at about 10 m, running at 28 m, building a barricade at 45 m, a scream in the street at 110 m and a gunshot at 130 m. A building hums louder the more people are awake in it. Zombies go to the loudest thing they hear. Those that can see are also drawn to lit windows at night. These distances are guesses.</p>
   <p>People first only know that some others are violent. They learn the rest by seeing it, or from someone they trust: that the bitten turn, that zombies hunt by sound, that crowded buildings attract them.</p>
@@ -94,7 +106,9 @@
 </dialog>
 <script src="vendor/three.min.js"></script>
 <script src="vendor/OrbitControls.js"></script>
+<script src="js/world.js"></script>
 <script src="js/sim.js"></script>
+<script src="js/traffic.js"></script>
 <script src="js/view3d.js"></script>
 <script src="js/map2d.js"></script>
 <script src="js/app.js"></script>

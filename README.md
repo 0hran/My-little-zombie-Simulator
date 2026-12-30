@@ -1,7 +1,7 @@
 # My little zombie simulator
 
-A zombie outbreak around Place Masséna, Nice, over up to a year, on real building footprints.
-A 3D street view sits beside a zoomed-out 2D map.
+A zombie outbreak in the whole city of Nice, over up to a year, on real streets and buildings.
+A 2D map shows the city; a 3D street view shows one square kilometre of it. Click the map (or use "Switch to…") to move the 3D view, for example from Masséna to Garibaldi or Gambetta. It starts around Place Masséna.
 
 ## Run it
 
@@ -13,10 +13,11 @@ There is no build step. Opening `index.html` directly from disk does not work, b
 
 - **Real:** building outlines and heights, streets, parks, trees and addresses, from OpenStreetMap through Overture Maps (release 2026-12-16).
 - **Food shops** are located from OpenStreetMap directly (Overpass). How much each holds is a guess by type of shop.
-- **Estimated:** flats per building. OpenStreetMap has no list of flats, so they come from footprint × floors ÷ 62 m². Of about 8,165 flats, 5,049 are in buildings tagged as housing; the rest are in untagged buildings that look like housing.
+- **Estimated:** flats per building. OpenStreetMap has no list of flats, so they come from footprint × floors ÷ 62 m². Of about 267,000 flats, 110,000 are in buildings tagged as housing; the rest are in untagged buildings that look like housing. With 72% of them lived in, that gives about 373,000 residents, slightly more than the real city has.
+- **Typical values, not counts:** lanes, road capacity and speed by type of road, car ownership, trains per hour and places per train.
 - **Invented:** people, their routines and choices, and all infection rates.
 
-The ground is flat.
+The ground is flat, so the hills are missing. Buses and trams are not drawn. The airport and the port are not ways out.
 
 ## Two levels of detail
 
@@ -25,7 +26,9 @@ The ground is flat.
 
 Nobody disappears when they leave the screen; only the level of detail changes. The coarse catch rate is fitted to the detailed level, not to any preferred outcome. `node tests/compare.js` compares the two. They match in the median, not run by run, so the same seed can go differently depending on where you look.
 
-With the default settings the simple level runs about 5 to 7 minutes behind the detailed one while the outbreak grows, and reaches the same total.
+Everyone in the city is an individual, about 420,000 people in all. "Set up" can simulate 1 in 2, 4 or 10 instead; roads, trains and shops shrink along. Phones and computers with four cores or less start with 1 in 4.
+
+Speed: at 1 in 20, a day with survivors takes about 4 seconds in Node; at 1 in 4, about 45 seconds for the first day. A whole year with many survivors is therefore a long wait.
 
 ## Rules
 
@@ -40,24 +43,31 @@ Nothing is scripted after patient zero turns at about 08:24. The outcome comes f
 - **Street barricades:** someone who feels that there are many zombies on one side of a street and few on the other can block it from wall to wall. Neighbours who trust them help. Zombies batter it down; people can climb over in about eight seconds.
 - **Running:** zombies chase at 4 m/s during their first day, then at 2.5 m/s. People sprint at roughly 2 to 3.5 m/s and tire. How long and how fast zombies run is in "Set up".
 - **Knowing:** a person either knows about zombies or does not. Those who don't know go closer to look, staying about 10 m away, until they understand. Those who know run (92% by default, less for fighters).
+- **Homes:** every resident and hotel guest has a home in the city; commuters and visitors live outside it. Hiding at home is by far the most common reaction.
+- **Alarm:** after a set number of bites (300 by default) the whole city hears within about 45 minutes. A share of households (20% by default) then decides to leave; most others go home and stay there. People from outside try to get out.
+- **Leaving:** people pack, collect the family and go by car, by train or on foot. The bitten do the same, and some get out.
+- **Cars:** each stretch of road holds a limited number of cars and lets a limited number through, so queues grow and spread backwards. Drivers avoid jams they know of, updated every five minutes. After half an hour without moving some walk on, and the car left behind narrows the road. Zombies break into cars that are stuck.
+- **Trains** leave the real stations with a fixed number of free places. Crowds on the platform are loud. Trains stop calling when zombies reach the station.
 - **Food:** homes start with a few days of food. When it runs out people go to a shop, bargain, steal or scavenge, or hold out. Lorries restock shops only when no zombie is near. Tap water is assumed to keep running.
 - **Energy, cardio, trust:** energy falls when awake and recovers asleep; cardio sets sprint speed and length; trust (0–100) decides how people who know treat each other, and drops after thefts or when a companion turns.
 - **Cooperation:** at 65 or more, people join others in the street, look for occupied buildings, take people in, open barricades, build them together, trade food and help fight in their flat. At 35 or less they keep their distance, shut themselves in an empty flat if there is one, never open and never trade. In between, it varies.
 - **Killing:** a grabbed person normally kills the zombie about 6% of the time when rested, a fighter about 16%. The slider multiplies this, from never to ×5. Police are not affected.
 - **Tracking:** tracked people have a name tag, a card and a diary, on or off screen. "Follow with camera" keeps the 3D view on one person; drag to change the angle.
-- **Choices:** a person who sees a zombie, is warned, or shares a building with a zombie chooses to go home, hide, barricade, leave, fight or warn others. Bitten people either hide the bite and look for company, or reveal it and hide alone, and trusting people reveal it more often. Nobody can tell a hidden bite; a revealed one gets no door opened and others keep away. Zombies attack bitten people too, and a second bite halves the time left before turning. Patient zero does not know what the bite means and lives a normal day until turning. "Set up" changes how common each choice is. Click a person to choose for them.
+- **Choices:** a person who sees a zombie, is warned, or shares a building with a zombie chooses to hide at home, hide nearby, barricade, block a street, flee the city, fight or warn others. Bitten people either hide the bite and look for company, or reveal it and hide alone, and trusting people reveal it more often. Nobody can tell a hidden bite; a revealed one gets no door opened and others keep away. Zombies attack bitten people too, and a second bite halves the time left before turning. Patient zero does not know what the bite means and lives a normal day until turning. "Set up" changes how common each choice is. Click a person to choose for them.
 - **Barricades** build up on street doors, keep most strangers out, and are worn down by zombies.
-- **Authorities** (alert, cordon, police) are optional and off by default.
+- **Authorities** (police, and nobody gets in any more) are optional and off by default.
 
-All rates are in `js/sim.js`.
+All rates are in `js/sim.js` and `js/traffic.js`.
 
 ## Files
 
 | Path | Role |
 |---|---|
+| `js/world.js` | the map: walking routes, roads, the area shown in 3D |
 | `js/sim.js` | the engine, no graphics |
+| `js/traffic.js` | cars, trains and the flight from the city |
 | `js/view3d.js`, `js/map2d.js`, `js/app.js` | 3D view, 2D map, interface |
-| `tools/fetch_map.py`, `tools/fetch_shops.py`, `tools/build_map.py` | download the map and build `data/massena.json` |
+| `tools/fetch_map.py`, `tools/fetch_shops.py`, `tools/build_map.py` | download the map and build `data/nice.json` |
 | `tests/check.js`, `tests/run.js` | consistency checks; a run in the terminal |
 | `tests/compare.js` | detailed level against coarse level |
 

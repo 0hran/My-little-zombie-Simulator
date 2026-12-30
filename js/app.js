@@ -6,26 +6,39 @@ const day = t => Math.floor((t + 21600) / 86400) + 1, stamp = t => `Day ${day(t)
 const clock = t => { const m = Math.floor(t / 60 + 360) % 1440; return String(m / 60 | 0).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
 const num = n => n.toLocaleString('en');
 const COLORS = { safe: 'var(--alive)', bitten: 'var(--bitten)', zombies: 'var(--zombie)' };
-let world, sim, d3, map, share, homes, selected = -1, who = -1, playing = true, speed = 60, acc = 0, last = 0, jump = 0, jumpEvent = false, opts = {}, view = 'both', dirty = 0, fast = false;
+let world, sim, d3, map, live, ill, homes, staged = 0, tick = 0, selected = -1, who = -1, playing = true, speed = 60, acc = 0, last = 0, jump = 0, jumpEvent = false, opts = {}, view = 'both', dirty = 0, fast = false;
 
 function shares() {
-  const { buildings } = world.d;
-  buildings.forEach((b, i) => {
-    const l = sim.inside[i]; let live = 0, inf = 0;
-    for (const k of l) { if (sim.state[k] !== Z.HUMAN) inf++; if (sim.lightOn(k)) live++; }      // live: awake with the light on
-    share[i][0] = b.z ? Math.min(1, live / Math.max(4, (b.u || 8) * 1.1)) : 0; share[i][1] = l.length ? inf / l.length : share[i][1] * .98;
-  });
-  if (d3) d3.updateBuildings(share, selected);
+  const B = world.d.buildings, L = sim.zIn;
+  for (let i = 0; i < B.length; i++) { const n = L[i] + sim.hIn[i]; ill[i] = n ? L[i] / n : ill[i] * .98; }
+  for (const i of world.stage.buildings) {
+    const l = sim.inside[i]; let on = 0, inf = 0;
+    for (const k of l) { if (sim.state[k] !== Z.HUMAN) inf++; if (sim.lightOn(k)) on++; }      // on: awake with the light on
+    live[i] = Math.min(1, on / Math.max(4, (B[i].u || 8) * 1.1)); if (l.length) ill[i] = inf / l.length;
+  }
+  if (d3) d3.updateBuildings(live, ill, selected);
+}
+/* ---- the one area shown in 3D and simulated in detail ---- */
+function stage(x, y) {
+  sim.finish(); sim.setStage(x, y); acc = 0; staged = performance.now();
+  if (d3) { d3.stage(); shares(); }
+  $('area').value = ''; $('where').textContent = Map2D.area(x, y);
+}
+function look(x, y, dist, now) {       // point the 3D camera somewhere, moving the area along when needed
+  const s = world.stage;
+  if (Math.max(Math.abs(x - s.x), Math.abs(y - s.y)) > 300) { if (!now && performance.now() - staged < 6000) return; stage(x, y); }
+  if (d3) d3.focus(x, y, dist);
 }
 function start(from) {
-  sim = new Z.Sim(world, opts);
+  if (world.stage.x || world.stage.y !== 40) { world.setStage(0, 40); if (d3) d3.stage(); } $('where').textContent = 'Masséna';
+  sim = new Z.Sim(world, opts); $('few').hidden = sim.o.density >= 100; $('few').textContent = `${Math.round(sim.o.density)}% of the population simulated`;
   homes = new Map();
-  for (let i = 0; i < sim.people; i++) if (sim.home[i] >= 0) { const k = sim.home[i] * 1000 + sim.homeUnit[i]; homes.has(k) ? homes.get(k).push(i) : homes.set(k, [i]); }
-  share = world.d.buildings.map(() => [0, 0]);
+  for (let i = 0; i < sim.people; i++) if (sim.home[i] >= 0) { const k = sim.home[i] * 10000 + sim.homeUnit[i]; homes.has(k) ? homes.get(k).push(i) : homes.set(k, [i]); }
+  live = new Float32Array(world.d.buildings.length); ill = new Float32Array(world.d.buildings.length);
   sim.track(sim.zero, true);
-  const local = []; for (let i = 0; i < sim.residents; i++) if (sim.home[i] >= 0 && i !== sim.zero && sim.kind[i] === 0 && Math.hypot(sim.x[i], sim.y[i]) < 260) local.push(i);
+  const local = []; for (let i = 0; i < sim.residents; i++) if (sim.home[i] >= 0 && i !== sim.zero && sim.kind[i] === 0 && Math.hypot(sim.x[i] - sim.x[sim.zero], sim.y[i] - sim.y[sim.zero]) < 260) local.push(i);
   for (let k = 0; k < 3 && local.length; k++) sim.track(local[(k * .31 + .17) * local.length | 0], true);      // three neighbours to start with
-  if (d3) { d3.reset(sim); d3.focus(sim.x[sim.zero], sim.y[sim.zero], 120); }
+  if (d3) { d3.reset(sim); } look(sim.x[sim.zero], sim.y[sim.zero], 120, true);
   who = -1; followPerson(-1); setFollow(true); acc = 0; jump = from; jumpEvent = false; play(true); shares(); panel();
 }
 function play(on) { playing = on; $('play').textContent = sim && sim.t >= sim.end ? 'Play again' : on ? 'Pause' : 'Play'; }
@@ -40,36 +53,39 @@ function setFollow(on) { if (on && cam >= 0) followPerson(-1); if (d3) { d3.foll
 function chase() {                    // where the action is
   if (d3 && cam >= 0) {
     if (sim.loc[cam] === Z.AWAY) return;
-    d3.follow = !own; d3.focus(sim.x[cam], sim.y[cam], own ? 0 : 40); return;
+    d3.follow = !own; look(sim.x[cam], sim.y[cam], own ? 0 : 40); return;
   }
   if (!d3 || !d3.follow) return;
   const n = sim.noises, z = sim.zero;
-  if (n.length < 5 && sim.loc[z] !== Z.AWAY) { d3.focus(sim.x[z], sim.y[z], 55); return; }
-  const l = n.slice(-8); if (!l.length) return;
+  if (n.length < 5 && sim.loc[z] !== Z.AWAY) { look(sim.x[z], sim.y[z], 55); return; }
+  const near = n.filter(q => d3.inStage(q.x, q.y) && sim.t - q.t < 900), l = (near.length > 2 ? near : n).slice(-8); if (!l.length) return;
   let best = l[0], bs = Infinity;
   for (const a of l) { let s = 0; for (const b of l) s += Math.min(120, Math.hypot(a.x - b.x, a.y - b.y)); if (s < bs) { bs = s; best = a; } }
-  d3.focus(best.x, best.y, 68);
+  look(best.x, best.y, 68);
 }
 
 /* ---- figures and timeline ---- */
 function stats() {
-  const h = sim.tally();
+  const h = sim.tally(), o = sim.out;
   $('clock').textContent = stamp(sim.t);
-  $('stats').innerHTML = [['Healthy here', h.safe, 'var(--alive)'], ['Of whom know', h.know, '#ffffff'], ['Bitten', h.bitten, 'var(--bitten)'], ['Zombies', h.zombies, 'var(--zombie)'], ['Zombies killed', h.dead, '#8c7f8a'], ['Starved', h.starved, '#8c7f8a'], ['Left the area', h.away, '#bcaebb'], ['Days of food in shops', h.shelves, 'var(--sun)']]
+  $('stats').innerHTML = [['Healthy in the city', h.safe, 'var(--alive)'], ['Of whom know', h.know, '#ffffff'], ['Bitten', h.bitten, 'var(--bitten)'], ['Zombies', h.zombies, 'var(--zombie)'], ['Zombies killed', h.dead, '#8c7f8a'], ['Starved', h.starved, '#8c7f8a'], ['Got out of the city', o.car + o.train + o.foot, '#bcaebb'], ['Days of food in shops, each', Math.round(h.shelves / Math.max(1, h.safe + h.bitten)), 'var(--sun)']]
     .map(([n, v, c]) => `<div><dt><i style="background:${c}"></i>${n}</dt><dd>${num(v)}</dd></div>`).join('');
 }
 function doing() {
   const f = sim.facts(), n = sim.deciding(), list = n.map((v, i) => [v, i]).filter(([v, i]) => i && v).sort((a, b) => b[0] - a[0]);
-  $('doing').hidden = !list.length && !f[0];
+  const q = sim.traffic(), wait = q.platform.reduce((a, p) => a + p[1], 0), out = [['By car', q.out.car], ['By train', q.out.train], ['On foot', q.out.foot], ['Of them bitten', q.out.bitten], ['Cars driving', q.cars - q.stuck], ['Cars stuck', q.stuck], ['Cars abandoned', q.wrecks], ['Waiting for trains', wait]];
+  $('doing').hidden = !list.length && !f[0] && !q.cars;
   const max = list.length ? list[0][0] : 1;
-  const row = (n, v, m) => `<div><span>${n}</span><i style="width:${v ? Math.max(2, 64 * v / m) : 0}px"></i>${num(v)}</div>`;
-  $('doing').innerHTML = '<b>What healthy people know</b>' + ['Some are violent', 'Bites turn people', 'They hunt by sound', 'Crowds attract them'].map((t, k) => row(t, f[k], Math.max(1, f[0]))).join('') + (list.length ? '<b>What people chose</b>' : '') + list.map(([v, i]) => `<div><span>${Z.CHOICES[i]}</span><i style="width:${Math.max(2, 64 * v / max)}px"></i>${num(v)}</div>`).join('');
+  const row = (n, v, m) => `<div><span>${n}</span><i style="width:${v ? Math.max(2, 46 * v / m) : 0}px"></i>${num(v)}</div>`;
+  const part = (t, rows) => rows.length ? `<section><b>${t}</b>${rows.join('')}</section>` : '';
+  $('doing').innerHTML = part('What healthy people know', ['Some are violent', 'Bites turn people', 'They hunt by ear', 'Crowds attract'].map((t, k) => row(t, f[k], Math.max(1, f[0])))) + part('What people chose', list.map(([v, i]) => row(i === 7 ? 'Reveal the bite' : i === 8 ? 'Hide the bite' : Z.CHOICES[i], v, max))) +
+    part('Leaving, and the roads', out.map(([n, v], k) => row(n, v, Math.max(1, ...(k < 4 ? out.slice(0, 4) : k < 7 ? out.slice(4, 7) : [out[7]]).map(e => e[1])))));
 }
 const svg = $('svg');
 function chart() {
   const W = svg.clientWidth, H = svg.clientHeight, L = 44, R = 8, T = 18, B = 20; if (!W) return;
   const D = Z.DAY, span = Math.min(sim.end, [1, 2, 4, 7, 14, 30, 60, 120, 240, 365].map(d => d * D).find(d => d >= sim.t) || sim.end);
-  const X = t => L + t / span * (W - L - R), all = sim.history, skip = Math.ceil(all.length / 400), rows = all.filter((h, i) => i % skip === 0 || i === all.length - 1), top = Math.ceil(Math.max(...rows.map(h => h.safe + h.bitten + h.zombies)) / 4000) * 4000, Y = v => H - B - v / top * (H - B - T);
+  const X = t => L + t / span * (W - L - R), all = sim.history, skip = Math.ceil(all.length / 400), rows = all.filter((h, i) => i % skip === 0 || i === all.length - 1), most = Math.max(...rows.map(h => h.safe + h.bitten + h.zombies)), unit = 10 ** Math.floor(Math.log10(most)) / 5, top = Math.ceil(most / unit) * unit, Y = v => H - B - v / top * (H - B - T);
   let s = '';
   for (const v of [0, top / 2, top]) s += `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L - 6}" y="${Y(v) + 4}" text-anchor="end">${v ? v / 1000 + 'k' : 0}</text>`;
   const n = W < 600 ? 4 : 8;
@@ -86,7 +102,7 @@ function chart() {
   for (const e of sim.events) {
     if (!['turn', 'alert', 'police', 'mark'].includes(e.type)) continue;
     const x = X(e.t); s += `<line x1="${x}" x2="${x}" y1="${T - 4}" y2="${H - B}" stroke="var(--sun)" stroke-opacity=".55"/>`;
-    const short = { turn: 'Patient zero turns' }[e.type] || (/alert:/.test(e.text) ? 'Alert' : /outnumber/.test(e.text) ? 'Zombies outnumber the living' : '');
+    const short = { turn: 'Patient zero turns' }[e.type] || (/whole city knows/.test(e.text) ? 'Everyone knows' : /outnumber/.test(e.text) ? 'Zombies outnumber the living' : '');
     if (short && x > lx + 6 && x + short.length * 6.4 < W) { s += `<text x="${x + 3}" y="${T - 6}">${short}</text>`; lx = x + short.length * 6.4; }
   }
   s += `<line x1="${X(sim.t)}" x2="${X(sim.t)}" y1="${T - 4}" y2="${H - B}" stroke="var(--ink)" stroke-width="2"/>`;
@@ -114,7 +130,7 @@ function panel() {
     for (let f = b.rf - 1; f >= 0; f--) {
       let row = '';
       for (let c = 0; c < cols; c++) {
-        const m = homes.get(i * 1000 + f * cols + c); let k = '';
+        const m = homes.get(i * 10000 + f * cols + c); let k = '';
         if (m) { lived++; people += m.length; const here = m.filter(p => sim.loc[p] === Z.INSIDE && sim.bld[p] === i);
           k = here.some(p => sim.state[p] === Z.ZOMBIE) || m.every(p => sim.state[p] >= Z.ZOMBIE) ? 'zed' : here.some(p => sim.state[p] === Z.BITTEN) ? 'bit' : here.length ? 'in' : 'out'; }
         row += `<i class="${k}"></i>`;
@@ -125,7 +141,7 @@ function panel() {
   const box = el.querySelector('.flats'), top = el.scrollTop;
   el.innerHTML = `<button class="x" aria-label="Close">✕</button><h2></h2><p class="k"></p>` + (flats ? `<p><b>About ${b.u} ${b.k === 'hotel' ? 'rooms' : 'flats'}</b> on ${b.rf} of ${b.f} floors, ${lived} occupied by ${people} people</p><div class="flats" aria-hidden="true">${flats}</div><div class="key"><span><i class="in"></i>Home</span><span><i class="out"></i>Out</span><span><i class="bit"></i>Bitten</span><span><i class="zed"></i>Lost</span><span><i></i>Empty</span></div>` : '') +
     (b.food && b.z ? `<p>${b.food.map(() => '<span class="fs"></span>').join(', ')}. Shelves: <b>${num(Math.round(sim.shelf(i)))}</b> days of food for one person (${Math.round(100 * sim.shelf(i) / sim.shelfMax[i])}%)</p>` : '') + (sim.flats[i].length ? `<p>Food in the flats: <b>${num(Math.round(sim.flats[i].reduce((s, g) => s + sim.pantry[g], 0)))}</b> days for one person</p>` : '') +
-    (sim.bar[i] > 0 ? `<p>Barricade on the street door: <b>${Math.round(sim.bar[i])}%</b></p>` : '') + `<p>Inside now: <b>${n[0]}</b> healthy, <b>${n[1]}</b> bitten, <b>${n[2]}</b> zombies</p>` + (b.u && b.z ? '<button class="from">Restart with patient zero here</button>' : b.z ? '' : '<p>Outside the simulated area.</p>');
+    (sim.bar[i] > 0 ? `<p>Barricade on the street door: <b>${Math.round(sim.bar[i])}%</b></p>` : '') + `<p>Inside now: <b>${n[0]}</b> healthy, <b>${n[1]}</b> bitten, <b>${n[2]}</b> zombies</p>` + (b.u && b.z ? '<button class="from">Restart with patient zero here</button>' : '');
   el.querySelector('h2').textContent = b.n || 'Building without an address'; el.querySelector('.k').textContent = (b.a ? b.a + '. ' : '') + kind;
   el.querySelectorAll('.fs').forEach((e, k) => { e.textContent = `${b.food[k][1] || 'Unnamed'} (${b.food[k][0]})`; });
   el.scrollTop = top;
@@ -134,6 +150,7 @@ const stance = i => { if (sim.choice[i] === 7) return 'Everyone knows about the 
 function doingNow(i) {
   if (sim.state[i] === Z.ZOMBIE) return (sim.t - sim.born[i] < sim.o.runDays * Z.DAY ? 'Can run' : 'Slow') + (sim.isBlind(i) ? ', blind' : ', can see');
   if (sim.asleep[i]) return 'Asleep';
+  if (sim.mode[i] === Z.PLATFORM && sim.loc[i] === Z.STREET) return 'Waiting for a train';
   if (sim.mode[i] === Z.LOOK && sim.loc[i] === Z.STREET) return 'Watching something strange';
   if (sim.mode[i] === Z.FLEE && sim.loc[i] === Z.STREET) return sim.sneak[i] ? 'Sneaking away' : 'Running away';
   if (sim.errand[i]) return sim.errand[i] === 1 ? 'Out looking for food' : 'Carrying food back';
@@ -158,8 +175,8 @@ $('cast').addEventListener('pointerdown', e => {      // the strip is redrawn of
 });
 $('cast').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.i) { select(-1, +e.target.dataset.i); cast(); } });
 function person(el) {
-  const i = who, s = sim.state[i], b = world.d.buildings, at = sim.loc[i] === Z.INSIDE ? 'inside ' + (b[sim.bld[i]].n || 'a building') : sim.loc[i] === Z.AWAY ? 'out of the area' : 'in the street';
-  const kind = ['Resident', 'Hotel guest', 'Day visitor', 'Police officer'][sim.kind[i]], state = ['Healthy', 'Bitten', 'Zombie', 'Dead'][s], on = sim.diaries.has(i), top = el.scrollTop;
+  const i = who, s = sim.state[i], b = world.d.buildings, at = sim.loc[i] === Z.INSIDE ? 'inside ' + (b[sim.bld[i]].n || 'a building') : sim.loc[i] === Z.AWAY ? 'out of the city' : sim.loc[i] === Z.VEHICLE ? sim.where(i).toLowerCase() : 'in the street';
+  const kind = ['Resident', 'Hotel guest', 'Lives outside the city, here for the day', 'Police officer'][sim.kind[i]], state = ['Healthy', 'Bitten', 'Zombie', 'Dead'][s], on = sim.diaries.has(i), top = el.scrollTop;
   const can = s <= 1 && sim.kind[i] !== 3 && sim.loc[i] !== Z.AWAY, opt = s === 0 ? [1, 2, 3, 9, 4, 5, 6] : [8, 7, 3, 9, 4, 5, 6];
   el.innerHTML = '<button class="x" aria-label="Close">✕</button><h2></h2><p class="k"></p><p class="c"></p>' + (s <= 1 ? '<div class="bars">' + [['Energy', sim.energy[i], Math.round(sim.energy[i])], ['Cardio', sim.cardio[i], Math.round(sim.cardio[i])], ['Trust', sim.trust[i], Math.round(sim.trust[i])], (q => [sim.home[i] >= 0 ? 'Food at home' : 'Food', q * 10, `${q.toFixed(1)} days`])(sim.home[i] >= 0 ? sim.pantry[sim.grp[i]] / sim.gPeople[sim.grp[i]].length : sim.stock(i)), ['Missed meals', sim.hunger[i] / sim.limit[i] * 100, `${sim.hunger[i].toFixed(1)} days`]].map(([n, v, t]) => `<span>${n}</span><i><b style="width:${Math.min(100, v)}%"></b></i><span>${t}</span>`).join('') + '</div>' : '') + `<div class="opts"><button data-follow aria-pressed="${cam === i}">${cam === i ? 'Stop following' : 'Follow with camera'}</button><button data-track>${on ? 'Stop tracking' : 'Track this person'}</button></div>` + (can ? '<p style="margin-top:12px"><b>Choose for them</b></p><div class="opts">' + opt.filter(c => c !== 1 || sim.home[i] >= 0).map(c => `<button data-c="${c}" aria-pressed="${sim.choice[i] === c}">${Z.CHOICES[c]}</button>`).join('') + '</div>' : '') + (on ? '<ol class="diary"></ol>' : '');
   el.querySelector('h2').textContent = `${sim.name[i]}, ${sim.age[i]}`;
@@ -172,20 +189,20 @@ $('bld').addEventListener('click', e => {
   const c = e.target.closest('[data-c]');
   if (e.target.closest('[data-follow]')) { followPerson(cam === who ? -1 : who); panel(); cast(); return; }
   if (e.target.closest('[data-track]')) { if (cam === who) followPerson(-1); sim.track(who, !sim.diaries.has(who)); panel(); cast(); return; }
-  if (c && who >= 0) { sim.choose(who, +c.dataset.c, true); panel(); return; }
+  if (c && who >= 0) { sim.finish(); sim.way[who] = 0; sim.choose(who, +c.dataset.c, true); panel(); return; }
   if (e.target.closest('.x')) select(-1);
   if (e.target.closest('.from')) { opts.origin = selected; start(8380); }
 });
 function select(i, p = -1) {
   selected = i; who = p; if (d3) d3.chosen = p >= 0 ? p : cam;
-  if (p >= 0 && cam < 0 && d3 && sim.loc[p] !== Z.AWAY) { setFollow(false); d3.focus(sim.x[p], sim.y[p], 40); }      // one look; the button keeps following
+  if (p >= 0 && cam < 0 && d3 && sim.loc[p] !== Z.AWAY) { setFollow(false); look(sim.x[p], sim.y[p], 40, true); }      // one look; the button keeps following
   shares(); panel(); }
 
 /* ---- log ---- */
 function table() {
   const f = sim.food; $('foodlog').textContent = `${num(f.trips)} trips for food, ${num(f.bargains)} bargains, ${num(f.thefts)} thefts of which ${num(f.caught)} caught.`;
   $('log').replaceChildren(...sim.events.map(e => { const li = document.createElement('li'), t = document.createElement('time'); t.textContent = stamp(e.t); li.append(t, e.text); return li; }));
-  $('table').innerHTML = '<tr><th>Time</th><th>Healthy</th><th>Bitten</th><th>Zombies</th><th>Killed</th><th>Starved</th><th>Left</th></tr>' + sim.history.filter(h => h.t % (sim.t <= 2 * Z.DAY ? 3600 : sim.t <= 60 * Z.DAY ? Z.DAY : 7 * Z.DAY) === 0).map(h => `<tr><td>${stamp(h.t)}</td>${[h.safe, h.bitten, h.zombies, h.dead, h.starved, h.away].map(v => `<td>${num(v)}</td>`).join('')}</tr>`).join('');
+  $('table').innerHTML = '<tr><th>Time</th><th>Healthy</th><th>Bitten</th><th>Zombies</th><th>Killed</th><th>Starved</th><th>Got out</th></tr>' + sim.history.filter(h => h.t % (sim.t <= 2 * Z.DAY ? 3600 : sim.t <= 60 * Z.DAY ? Z.DAY : 7 * Z.DAY) === 0).map(h => `<tr><td>${stamp(h.t)}</td>${[h.safe, h.bitten, h.zombies, h.dead, h.starved, h.out].map(v => `<td>${num(v)}</td>`).join('')}</tr>`).join('');
 }
 
 /* ---- main loop ---- */
@@ -193,25 +210,29 @@ function loop(now) {
   requestAnimationFrame(loop);
   const dt = Math.min(.1, (now - last) / 1000); last = now;
   const wasEvents = sim.events.length, wasT = sim.t;
+  const g = d3 && d3.ctl.target; let busy = false;
   if (jump || jumpEvent) {
-    const end = performance.now() + 24;
-    sim.focus = null;
-    while (performance.now() < end && (jumpEvent || sim.t < jump) && sim.step()) if (sim.events.length > wasEvents) { if (jumpEvent) { jumpEvent = false; break; } }
+    const end = performance.now() + 30; sim.focus = null;
+    while (performance.now() < end && (jumpEvent || sim.t < jump)) { const q = sim.partly(end); if (q === false) break; if (q && jumpEvent && sim.events.length > wasEvents) { jumpEvent = false; break; } }
     if (sim.t >= jump) jump = 0;
     if (sim.t >= sim.end) jumpEvent = false;
     acc = 0;
   } else if (playing) {
-    const g = d3 && d3.ctl.target;                       // full detail where the 3D camera looks, 2D everywhere else
-    sim.focus = g && view !== 'map' && speed <= 300 ? { x: g.x, y: -g.z, r: Math.max(90, Math.min(330, d3.cam.position.distanceTo(g) * 1.5)) } : null;
-    acc += dt * speed; const end = performance.now() + (speed > 300 ? 24 : 14);
-    while (acc >= (sim.focus ? 1 : sim.coarseDt)) { const t = sim.t; if (!sim.step()) { acc = 0; break; } acc -= sim.t - t; if (performance.now() > end) { acc = Math.min(acc, sim.coarseDt); break; } }
+    if (!sim.job1) {                                     // full detail where the 3D camera looks, 2D everywhere else
+      sim.focus = g && view !== 'map' && speed <= 300 ? { x: g.x, y: -g.z, r: Math.max(90, Math.min(330, d3.cam.position.distanceTo(g) * 1.5)) } : null;
+      acc += dt * speed;
+    }
+    const end = performance.now() + (speed > 300 ? 24 : 13);
+    while (sim.job1 || acc >= (sim.focus ? 1 : sim.coarseDt)) { const t = sim.t, q = sim.partly(end); if (q === undefined) { busy = true; break; } if (!q) { acc = 0; break; } acc -= sim.t - t; if (performance.now() > end) { acc = Math.min(acc, sim.coarseDt); break; } }
+    if (acc < 0) acc = 0;
   }
+  if (g && !d3.focusAt && now - staged > 1500 && !held) { const s = world.stage; if (Math.max(Math.abs(g.x - s.x), Math.abs(-g.z - s.y)) > 340) stage(g.x, -g.z); }      // the viewer moved on: the area follows
   if (sim.t >= sim.end && wasT < sim.end) play(false);
-  const slow = now - dirty > 250;
+  const slow = now - dirty > (sim.street.length > 20000 ? 700 : 250);
   if (slow) { dirty = now; stats(); doing(); cast(); shares(); chase(); if ((selected >= 0 || who >= 0) && !$('bld').matches(':active')) panel(); if (sim.history.length !== chart.at || svg.clientWidth !== chart.w) { chart.at = sim.history.length; chart.w = svg.clientWidth; chart(); } }
-  const alpha = Math.max(0, Math.min(1, acc)), slide = Math.max(0, Math.min(1, (sim.t - sim.lastCoarse) % sim.coarseDt / sim.coarseDt + acc / sim.coarseDt));
+  const alpha = Math.max(0, Math.min(1, acc)), slide = Math.max(0, Math.min(1, busy && !sim.focus ? 0 : (sim.t - sim.lastCoarse) % sim.coarseDt / sim.coarseDt + acc / sim.coarseDt));
   if (view !== 'map' && d3) d3.render(alpha, now, slide);
-  if (view !== 'd3') map.render(sim, share, selected, view === 'both' ? d3 : null, alpha, slide);
+  if (view !== 'd3' && (sim.street.length < 15000 || view === 'map' || tick++ % 2 === 0)) map.render(sim, ill, selected, d3, alpha, slide);
 }
 
 /* ---- controls ---- */
@@ -224,47 +245,54 @@ $('half').onclick = () => { jump = Math.min(sim.end, Math.max(jump, sim.t) + 360
 $('nextev').onclick = () => { jumpEvent = true; };
 $('follow').onclick = () => setFollow(cam >= 0 || (d3 && !d3.follow));
 $('fp').onclick = () => { followPerson(-1); panel(); };
-$('square').onclick = () => { followPerson(-1); setFollow(false); if (d3) d3.focus(0, 15, 190); };
+const visit = (x, y) => { followPerson(-1); setFollow(false); const s = world.stage; if (Math.max(Math.abs(x - s.x), Math.abs(y - s.y)) > 180) stage(x, y); if (d3) d3.focus(x, y, 190); };
+$('area').innerHTML = '<option value="">Switch to…</option>' + AREAS.map((a, i) => `<option value="${i}">${a[0]}</option>`).join('');
+$('area').onchange = e => { const a = AREAS[+e.target.value]; if (e.target.value !== '') { visit(a[1], a[2]); $('where').textContent = a[0]; } };
 $('fit').onclick = () => map.fit();
+$('zoomin').onclick = () => map.show(world.stage.x, world.stage.y, Math.min($('cv').clientWidth, $('cv').clientHeight) / 1150);
 $('tableb').onclick = () => { table(); $('tabled').showModal(); };
 $('tclose').onclick = () => $('tabled').close();
-const F = { kill: ['kill', v => v == 0 ? 'never' : `×${(v / 100).toFixed(1)}`], runspeed: ['runSpeed', v => `${(+v).toFixed(1)} m/s`], speed: ['zombieSpeed', v => `${(+v).toFixed(1)} m/s`], police: ['police', v => v], cardio: ['cardio', v => v], trust: ['trust', v => v], pantry: ['pantry', v => `${v} days`], flee: ['flee', v => v + '%'], curious: ['curious', v => v + '%'], blindp: ['blindP', v => v + '%'], blinddays: ['blindDays', v => v == 1 ? '1 day' : `${v} days`] };
+const F = { kill: ['kill', v => v == 0 ? 'never' : `×${(v / 100).toFixed(1)}`], runspeed: ['runSpeed', v => `${(+v).toFixed(1)} m/s`], speed: ['zombieSpeed', v => `${(+v).toFixed(1)} m/s`], police: ['police', v => num(+v)], alarm: ['alarm', v => num(+v)], exodus: ['exodus', v => v + '%'], cars: ['cars', v => v + '%'], trains: ['trains', v => v == 0 ? 'none' : v], seats: ['seats', v => num(+v)], cardio: ['cardio', v => v], trust: ['trust', v => v], pantry: ['pantry', v => `${v} days`], flee: ['flee', v => v + '%'], curious: ['curious', v => v + '%'], blindp: ['blindP', v => v + '%'], blinddays: ['blindDays', v => v == 1 ? '1 day' : `${v} days`] };
 const mix = [1, 2, 3, 9, 4, 5, 6];
 $('mix').innerHTML = mix.map(c => `<label>${Z.CHOICES[c]} <output id="o-c${c}"></output><input id="c${c}" type="range" min="0" max="100" step="1"></label>`).join('');
 const mixf = [0, 1, 2, 3];
 $('mixf').innerHTML = mixf.map(c => `<label>${Z.FOODWAYS[c]} <output id="o-f${c}"></output><input id="f${c}" type="range" min="0" max="100" step="1"></label>`).join('');
 const say = () => { const sf = mixf.reduce((s, c) => s + +$('f' + c).value, 0); for (const c of mixf) $('o-f' + c).textContent = sf ? Math.round($('f' + c).value / sf * 100) + '%' : '0%'; const sum = mix.reduce((s, c) => s + +$('c' + c).value, 0); for (const c of mix) $('o-c' + c).textContent = sum ? Math.round($('c' + c).value / sum * 100) + '%' : '0%'; $('o-iso').textContent = $('iso').value + '%'; for (const k in F) $('o-' + k).textContent = F[k][1]($(k).value); const m = +$('blind').value; $('l-blindp').hidden = m < 2; $('l-blinddays').hidden = m < 3; };
 function fill(o) {
-  for (const k in F) $(k).value = o[F[k][0]]; $('alert').checked = o.alert; for (const c of mix) $('c' + c).value = o.choices[c]; $('iso').value = o.isolate; for (const c of mixf) $('f' + c).value = o.foodways[c]; $('days').value = o.days; $('rot').value = o.rot; $('run').value = o.runDays; $('blind').value = o.blind; $('seed').value = o.seed;
+  for (const k in F) $(k).value = o[F[k][0]]; $('alert').checked = o.alert; for (const c of mix) $('c' + c).value = o.choices[c]; $('iso').value = o.isolate; for (const c of mixf) $('f' + c).value = o.foodways[c]; $('days').value = o.days; $('density').value = o.density; $('rot').value = o.rot; $('run').value = o.runDays; $('blind').value = o.blind; $('seed').value = o.seed;
   const b = world.d.buildings[o.origin >= 0 ? o.origin : sim.zeroHome]; $('origin').textContent = `Patient zero lives at ${b.n || 'an unnamed building'}. To move them, click a building and choose “Restart with patient zero here”.`; say();
 }
 $('form').oninput = say;
 $('setb').onclick = () => { fill({ ...Z.DEFAULTS, ...opts }); $('setd').showModal(); };
-$('defaults').onclick = () => { opts.origin = -1; fill(Z.DEFAULTS); };
+$('defaults').onclick = () => { opts.origin = -1; fill({ ...Z.DEFAULTS, density: light }); };
 $('cancel').onclick = () => $('setd').close();
-$('form').onsubmit = e => { e.preventDefault(); for (const k in F) opts[F[k][0]] = +$(k).value; opts.alert = $('alert').checked; opts.choices = Z.DEFAULTS.choices.map((v, c) => mix.includes(c) ? +$('c' + c).value : v); opts.blind = +$('blind').value; opts.isolate = +$('iso').value; opts.foodways = mixf.map(c => +$('f' + c).value); opts.days = +$('days').value; opts.rot = +$('rot').value; opts.runDays = +$('run').value; opts.seed = +$('seed').value || 1; $('setd').close(); start(8380); };
+$('form').onsubmit = e => { e.preventDefault(); for (const k in F) opts[F[k][0]] = +$(k).value; opts.alert = $('alert').checked; opts.choices = Z.DEFAULTS.choices.map((v, c) => mix.includes(c) ? +$('c' + c).value : v); opts.blind = +$('blind').value; opts.isolate = +$('iso').value; opts.foodways = mixf.map(c => +$('f' + c).value); opts.days = +$('days').value; opts.density = +$('density').value; opts.rot = +$('rot').value; opts.runDays = +$('run').value; opts.seed = +$('seed').value || 1; $('setd').close(); start(8380); };
 document.addEventListener('keydown', e => { if (e.code === 'Space' && !e.target.closest('button,input,select,dialog')) { e.preventDefault(); $('play').click(); } });
 new ResizeObserver(() => { chart.w = 0; }).observe(svg);
 
 /* ---- boot ---- */
+const light = innerWidth <= 800 || (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4 ? 25 : 100;      // phones and small computers simulate one person in four
+let held = false;
 async function boot(saved) {
   if (saved && saved.opts) opts = saved.opts;
+  if (!opts.density) opts.density = light;
   if (opts.choices && opts.choices.length < Z.DEFAULTS.choices.length) delete opts.choices;
   if (opts.incubation) $('incub').value = opts.incubation; else opts.incubation = +$('incub').value;
-  const data = await (await fetch('data/massena.json')).json();
+  const data = await (await fetch('data/nice.json')).json();
   world = new Z.World(data);
-  map = new Map2D($('cv'), data, (x, y, b) => { if (d3) { followPerson(-1); setFollow(false); d3.focus(x, y, 110); } select(b); });
-  try { d3 = new View3D($('gl'), data); } catch (e) { console.error(e); }
+  map = new Map2D($('cv'), world, (x, y, b) => { visit(x, y); select(b); });
+  try { d3 = new View3D($('gl'), world); } catch (e) { console.error(e); }
   $('load').hidden = !!d3;
   if (!d3) $('load').textContent = 'This browser cannot show the 3D view (WebGL is off). The map still works.';
   else {
     let p = null; const c = $('gl');
-    c.addEventListener('pointerdown', e => { p = [e.clientX, e.clientY]; if (cam >= 0) own = true; else setFollow(false); });
+    for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { held = false; });
+    c.addEventListener('pointerdown', e => { held = true; p = [e.clientX, e.clientY]; if (cam >= 0) own = true; else setFollow(false); });
     c.addEventListener('wheel', () => { if (cam >= 0) own = true; else setFollow(false); }, { passive: true });
     c.addEventListener('pointerup', e => { if (p && Math.hypot(e.clientX - p[0], e.clientY - p[1]) < 5) { const q = d3.person(e.clientX, e.clientY); q >= 0 ? select(-1, q) : select(d3.pick(e.clientX, e.clientY)); } p = null; });
   }
   start(8380);                       // the page opens at 08:19, minutes before patient zero turns
-  window.app = { get sim() { return sim; }, get d3() { return d3; }, map, select, jump: t => { jump = t; } };
+  window.app = { get sim() { return sim; }, get d3() { return d3; }, map, select, stage, visit, jump: t => { jump = t; } };
   last = performance.now(); requestAnimationFrame(loop);
 }
 const hot = window.claude && window.claude.hot;

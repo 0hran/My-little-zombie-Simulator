@@ -1,12 +1,23 @@
-/* 2D map: the whole area from above, buildings shaded by the share of occupants infected. */
+/* 2D map of the whole city. The streets and buildings are painted once per view and reused; people, cars and
+   infected buildings are drawn on top. */
 'use strict';
+const AREAS = [['Masséna', 0, 0], ['Garibaldi', 777, 463], ['Gambetta', -1183, 700], ['Old town', 400, -130], ['Libération', -612, 1323], ['Port', 1200, 60], ['Gare Thiers', -600, 800], ['Riquier', 1600, 930], ['Cimiez', 420, 1950], ['Magnan', -2037, -602], ['Saint-Roch', 1818, 1700], ['Fabron', -2900, -1000], ['L’Ariane', 2627, 4450], ['Pasteur', 1080, 2850], ['Airport', -4850, -3500], ['Arénas', -4740, -3000], ['Carras', -3250, -1900], ['Caucade', -4500, -1700], ['La Madeleine', -3000, 1700], ['Mont Boron', 2350, -300], ['Saint-Sylvestre', -1714, 3050], ['Saint-Isidore', -6100, 1500], ['Lingostière', -6590, 2700], ['Las Planas', -1757, 3700], ['Gairaut', -860, 4400], ['Rimiez', 500, 4500], ['Bellet', -4600, 5300], ['Bon Voyage', 1650, 3750]];
 class Map2D {
-  constructor(canvas, data, onPick) {
-    this.c = canvas; this.g = canvas.getContext('2d'); this.d = data; this.user = false;
-    const path = polys => { const p = new Path2D(); for (const poly of polys) for (const r of poly) { for (let i = 0; i < r.length; i += 2) i ? p.lineTo(r[i], r[i + 1]) : p.moveTo(r[0], r[1]); p.closePath(); } return p; };
-    this.look = [['sea', '#173a56'], ['beach', '#5a4a4c'], ['road', '#4d3f55'], ['paved', '#54455a'], ['green', '#2f4038'], ['water', '#245a78'], ['massena', '#79647a'], ['tram', '#6b5a70']].map(([k, c]) => [path(data.layers[k]), c]);
-    this.b = data.buildings.map(b => path([b.p]));
-    this.labels = [['Place Masséna', 0, 0], ['Promenade du Paillon', 230, 72], ['Avenue Jean Médecin', -95, 260], ['Old town', 370, -90], ['Baie des Anges', 40, -262]];
+  constructor(canvas, world, onPick) {
+    this.c = canvas; this.g = canvas.getContext('2d'); this.w = world; this.d = world.d; this.user = false; this.touched = 0;
+    const ring = (p, r) => { for (let i = 0; i < r.length; i += 2) i ? p.lineTo(r[i], r[i + 1]) : p.moveTo(r[0], r[1]); p.closePath(); };
+    const path = polys => { const p = new Path2D(); for (const poly of polys) for (const r of poly) ring(p, r); return p; };
+    this.look = [['green', '#2b3a35'], ['beach', '#5a4a4c'], ['paved', '#54455a'], ['sea', '#173a56'], ['water', '#245a78'], ['massena', '#79647a']].map(([k, c]) => [path(this.d.layers[k]), c]);
+    this.edge = new Path2D(); ring(this.edge, this.d.area);
+    const line = l => { const p = new Path2D(); for (const r of l) for (let i = 0; i < r.length; i += 2) i ? p.lineTo(r[i], r[i + 1]) : p.moveTo(r[0], r[1]); return p; };
+    this.rail = line(this.d.rail);
+    const w = world, big = new Path2D(), mid = new Path2D(), small = new Path2D(), foot = new Path2D();
+    for (let k = 0; k < w.ea.length; k++) { const c = w.ec[k]; if (c > 11) continue; const p = c <= 3 ? big : c <= 5 ? mid : c <= 8 ? small : foot, a = w.ea[k], b = w.eb[k]; p.moveTo(w.nx[a], w.ny[a]); p.lineTo(w.nx[b], w.ny[b]); }
+    this.lines = [[foot, 2, '#4a3d50', .8], [small, 6, '#54465c', .12], [mid, 9, '#5f5068', 0], [big, 14, '#75647e', 0]];
+    this.tiles = new Map();                                               // buildings in 500 m blocks
+    this.d.buildings.forEach((b, i) => { const k = Math.floor(b.x / 500) + ',' + Math.floor(b.y / 500); let t = this.tiles.get(k); if (!t) this.tiles.set(k, t = { x: Math.floor(b.x / 500) * 500, y: Math.floor(b.y / 500) * 500, p: new Path2D() }); for (const r of b.p) ring(t.p, r); });
+    this.shape = b => { const p = new Path2D(); for (const r of this.d.buildings[b].p) ring(p, r); return p; };
+    this.jam = world.links.map(() => null); this.base = document.createElement('canvas'); this.dots = document.createElement('canvas');
     let drag = null, pinch = 0; const pts = new Map();
     canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); pts.set(e.pointerId, e); drag = { x: e.clientX, y: e.clientY, moved: 0 }; pinch = 0; });
     canvas.addEventListener('pointermove', e => {
@@ -14,59 +25,101 @@ class Map2D {
       const o = pts.get(e.pointerId); pts.set(e.pointerId, e);
       if (pts.size === 2) { const [a, b] = [...pts.values()], l = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY); if (pinch) this.zoom(l / pinch, (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2); pinch = l; drag.moved = 99; return; }
       const dx = e.clientX - o.clientX, dy = e.clientY - o.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
-      if (drag.moved > 4) { this.cx -= dx / this.k; this.cy += dy / this.k; this.user = true; }
+      if (drag.moved > 4) { this.cx -= dx / this.k; this.cy += dy / this.k; this.user = true; this.touched = performance.now(); }
     });
-    const up = e => { if (pts.delete(e.pointerId) && e.type === 'pointerup' && drag.moved <= 4) { const [x, y] = this.world(e.clientX, e.clientY); onPick(x, y, this.at(x, y)); } pinch = 0; };
+    const up = e => { if (pts.delete(e.pointerId) && e.type === 'pointerup' && drag.moved <= 4) { const [x, y] = this.world(e.clientX, e.clientY); onPick(x, y, this.k > .5 ? this.at(x, y) : -1); } pinch = 0; };
     canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', up);
     canvas.addEventListener('wheel', e => { e.preventDefault(); this.zoom(Math.exp(-e.deltaY * .0015), e.clientX, e.clientY); }, { passive: false });
   }
+  static area(x, y) { let n = '', bd = Infinity; for (const [t, a, b] of AREAS) { const d = (a - x) ** 2 + (b - y) ** 2; if (d < bd) { bd = d; n = t; } } return n; }
   fit() { this.user = false; }
-  zoom(f, ex, ey) { const [x, y] = this.world(ex, ey); const k = Math.min(12, Math.max(.3, this.k * f)); f = k / this.k; this.k = k; this.cx = x + (this.cx - x) / f; this.cy = y + (this.cy - y) / f; this.user = true; }
+  show(x, y, k) { this.cx = x; this.cy = y; this.k = k; this.user = true; this.touched = performance.now(); }
+  zoom(f, ex, ey) { const [x, y] = this.world(ex, ey); const k = Math.min(12, Math.max(.03, this.k * f)); f = k / this.k; this.k = k; this.cx = x + (this.cx - x) / f; this.cy = y + (this.cy - y) / f; this.user = true; this.touched = performance.now(); }
   world(ex, ey) { const b = this.c.getBoundingClientRect(); return [this.cx + (ex - b.left - b.width / 2) / this.k, this.cy - (ey - b.top - b.height / 2) / this.k]; }
-  at(x, y) { const g = this.g; g.save(); g.setTransform(1, 0, 0, 1, 0, 0); const i = this.b.findIndex(p => g.isPointInPath(p, x, y, 'evenodd')); g.restore(); return i; }
-  render(sim, share, selected, view, alpha, slide) {
+  at(x, y) {
+    return this.d.buildings.findIndex(b => { if (Math.abs(b.x - x) > 200 || Math.abs(b.y - y) > 200) return false; let odd = false; for (const r of b.p) for (let k = 0, n = r.length; k < n; k += 2) { const ay = r[k + 1], by = r[(k + 3) % n]; if ((ay > y) !== (by > y) && x < r[k] + (y - ay) / (by - ay) * (r[(k + 2) % n] - r[k])) odd = !odd; } return odd; });
+  }
+  paint(W, H, k, tx, ty, pr) {         // everything that does not move
+    const c = this.base, g = c.getContext('2d'); if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
+    this.at0 = { k, tx, ty, W, H };
+    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#120d16'; g.fillRect(0, 0, W, H); g.setTransform(k, 0, 0, -k, tx, ty);
+    g.fillStyle = '#33283a'; g.fill(this.edge); for (const [p, q] of this.look) { g.fillStyle = q; g.fill(p, 'evenodd'); }
+    g.lineCap = 'round'; for (const [p, w, q, from] of this.lines) if (k / pr >= from) { g.strokeStyle = q; g.lineWidth = Math.max(w, (w > 8 ? 1 : .5) * pr / k); g.stroke(p); }
+    g.fillStyle = '#8d6f7e'; const x0 = -tx / k, x1 = (W - tx) / k, y1 = ty / k, y0 = (ty - H) / k;
+    for (const t of this.tiles.values()) if (t.x < x1 + 150 && t.x + 650 > x0 && t.y < y1 + 150 && t.y + 650 > y0) g.fill(t.p, 'evenodd');
+    g.strokeStyle = '#d8c9d6'; g.lineWidth = Math.max(1.5, 1 * pr / k); g.setLineDash([5 * pr / k, 3 * pr / k]); g.stroke(this.rail); g.setLineDash([]);
+    g.strokeStyle = '#bcaebb'; g.lineWidth = 1.2 * pr / k; g.setLineDash([6 * pr / k, 5 * pr / k]); g.stroke(this.edge); g.setLineDash([]);
+  }
+  linkPath(l) { let p = this.jam[l]; if (!p) { p = this.jam[l] = new Path2D(); const w = this.w; w.links[l].nodes.forEach((v, i) => i ? p.lineTo(w.nx[v], w.ny[v]) : p.moveTo(w.nx[v], w.ny[v])); } return p; }
+  render(sim, ill, selected, view, alpha, slide) {
     const w = this.c.clientWidth, h = this.c.clientHeight, g = this.g, pr = Math.min(2, devicePixelRatio || 1);
     if (!w || !h) return;
-    if (this.c.width !== Math.round(w * pr) || this.c.height !== Math.round(h * pr)) { this.c.width = Math.round(w * pr); this.c.height = Math.round(h * pr); }
-    const [x0, y0, x1, y1] = this.d.zone;
-    if (!this.user) { this.cx = (x0 + x1) / 2; this.cy = (y0 + y1) / 2; this.k = Math.min(w / (x1 - x0), h / (y1 - y0)) * .98; }
-    const k = this.k * pr, tx = w * pr / 2 - this.cx * k, ty = h * pr / 2 + this.cy * k;
-    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#120d16'; g.fillRect(0, 0, w * pr, h * pr);
+    const W = Math.round(w * pr), H = Math.round(h * pr), now = performance.now(); if (this.c.width !== W || this.c.height !== H) { this.c.width = W; this.c.height = H; }
+    const [x0, y0, x1, y1] = this.d.zone, B = this.d.buildings, sw = this.w;
+    if (!this.user) { this.cx = (x0 + x1) / 2; this.cy = (y0 + y1) / 2; this.k = Math.min(w / (x1 - x0), h / (y1 - y0)) * .97; }
+    const k = this.k * pr, tx = W / 2 - this.cx * k, ty = H / 2 + this.cy * k, a0 = this.at0, same = a0 && a0.k === k && a0.tx === tx && a0.ty === ty && a0.W === W && a0.H === H;
+    if (!same && (!a0 || a0.W !== W || a0.H !== H || !this.user || now - this.touched > 140)) this.paint(W, H, k, tx, ty, pr);
+    const b0 = this.at0, f = k / b0.k; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#120d16'; g.fillRect(0, 0, W, H); g.drawImage(this.base, tx - b0.tx * f, ty - b0.ty * f, W * f, H * f);
+    const vx0 = -tx / k, vx1 = (W - tx) / k, vy1 = ty / k, vy0 = (ty - H) / k, seen = (x, y, m) => x > vx0 - m && x < vx1 + m && y > vy0 - m && y < vy1 + m;
     g.setTransform(k, 0, 0, -k, tx, ty);
-    const W = this.d.window; g.fillStyle = '#3d3145'; g.fillRect(W[0], W[1], W[2] - W[0], W[3] - W[1]);
-    for (const [p, c] of this.look) { g.fillStyle = c; g.fill(p, 'evenodd'); }
-    this.d.buildings.forEach((b, i) => {
-      const q = share[i][1];
-      g.fillStyle = b.z ? `rgb(${141 + (74 - 141) * q | 0},${111 + (138 - 111) * q | 0},${126 + (36 - 126) * q | 0})` : '#4a3d50';
-      g.fill(this.b[i], 'evenodd');
-    });
-    g.strokeStyle = '#ffd9a8'; g.lineWidth = Math.max(1.2 * pr / k, .8);          // barricaded
-    this.b.forEach((p, i) => { if (sim.bar[i] > 15) g.stroke(p); });
-    for (const b of sim.walls) if (b.s >= 10) for (const [c, q] of [['#1c1422', 7], [b.done ? '#ffe14a' : '#ffe14a90', 4]]) { g.strokeStyle = c; g.lineWidth = Math.max(q * pr / k, q / 2); g.beginPath(); g.moveTo(b.ax, b.ay); g.lineTo(b.bx, b.by); g.stroke(); }      // blocked streets
-    if (selected >= 0) { g.strokeStyle = '#ffd9a8'; g.lineWidth = 4 * pr / k; g.stroke(this.b[selected]); }
-    g.strokeStyle = '#bcaebb'; g.lineWidth = pr / k; g.setLineDash([6 * pr / k, 5 * pr / k]); g.strokeRect(x0, y0, x1 - x0, y1 - y0); g.setLineDash([]);
+    for (let i = 0; i < B.length; i++) {                                  // buildings with infected people, and barricaded doors
+      const q = ill[i], bar = sim.bar[i] > 15; if ((q < .01 && !bar) || !seen(B[i].x, B[i].y, 80)) continue;
+      if (this.k < .35) { if (q >= .01) { g.fillStyle = `rgba(74,138,36,${.35 + .65 * q})`; const s = Math.max(1.6 * pr / k, 13); g.fillRect(B[i].x - s / 2, B[i].y - s / 2, s, s); } }
+      else { const p = this.shape(i); if (q >= .01) { g.fillStyle = `rgba(74,138,36,${.2 + .8 * q})`; g.fill(p, 'evenodd'); } if (bar) { g.strokeStyle = '#ffd9a8'; g.lineWidth = Math.max(1.2 * pr / k, .8); g.stroke(p); } }
+    }
+    g.lineCap = 'round';
+    for (const l of sim.onRoad) {                                         // the fuller the road, the redder
+      const L = sw.links[l], u = sim.lane[l].length / sim.caps[l]; if (u < .3 || !seen(L.x, L.y, 400)) continue;
+      g.strokeStyle = u > .85 ? '#ff4d3a' : u > .55 ? '#ff8f3a' : '#ffc95a'; g.lineWidth = Math.max(1.7 * pr / k, 4); g.stroke(this.linkPath(l));
+    }
+    for (const b of sim.walls) if (b.s >= 10 && seen(b.x, b.y, 30)) for (const [c, q] of [['#1c1422', 7], [b.done ? '#ffe14a' : '#ffe14a90', 4]]) { const z = Math.min(1, .35 + this.k); g.strokeStyle = c; g.lineWidth = Math.max(q * z * pr / k, q / 2); g.beginPath(); g.moveTo(b.ax, b.ay); g.lineTo(b.bx, b.by); g.stroke(); }
+    if (selected >= 0) { g.strokeStyle = '#ffd9a8'; g.lineWidth = 4 * pr / k; g.stroke(this.shape(selected)); }
     g.setTransform(1, 0, 0, 1, 0, 0);
-    const s = Math.max(2.1 * pr, k * 1.5), dots = [[], [], [], [], []], X = i => { const a = sim.fine[i] ? alpha : slide; return tx + (sim.px[i] + (sim.x[i] - sim.px[i]) * a) * k; }, Y = i => { const a = sim.fine[i] ? alpha : slide; return ty - (sim.py[i] + (sim.y[i] - sim.py[i]) * a) * k; };
-    for (const i of sim.street) dots[sim.state[i] === 2 ? 2 : sim.state[i] === 1 ? 1 : sim.kind[i] === 3 ? 3 : sim.aware[i] ? 4 : 0].push(i);
-    [[0, '#8cc0ff', 1], [2, '#8ae64a', 1.25], [4, '#ffffff', 1.25], [1, '#ff6cb4', 1.5], [3, '#ff9a3c', 1.7]].forEach(([n, c, m]) => { g.fillStyle = c; const q = s * m; for (const i of dots[n]) g.fillRect(X(i) - q / 2, Y(i) - q / 2, q, q); });
-    for (const n of sim.noises) { const a = sim.t - n.t; if (a < 60) { g.strokeStyle = `rgba(255,108,180,${1 - a / 60})`; g.lineWidth = 1.5 * pr; g.beginPath(); g.arc(tx + n.x * k, ty - n.y * k, (3 + a * .2) * pr, 0, 7); g.stroke(); } }
-    this.d.buildings.forEach((b, i) => {          // food shops: the ring empties with the shelves
-      if (!b.food || !b.z) return;
-      const x = tx + b.d[1] * k, y = ty - b.d[2] * k, R = (b.food.some(f => f[0] === 'supermarket') ? 6 : 4) * pr;
-      g.lineWidth = 2.5 * pr; g.strokeStyle = '#1c1422'; g.fillStyle = '#1c1422'; g.beginPath(); g.arc(x, y, R + 1.5 * pr, 0, 7); g.fill();
+    if (this.k > .45) { const t = sim.focus ? sim.t + alpha : sim.lastCoarse + slide * sim.coarseDt, s = Math.max(2.4 * pr, 2 * k); g.fillStyle = '#f4ebe4'; for (const l of sim.onRoad) { const L = sw.links[l]; if (seen(L.x, L.y, L.len)) for (let q = 0; q < sim.lane[l].length; q++) { const p = sim.along(L, sim.carAt(l, q, t)); g.fillRect(tx + (p[0] + p[3] * 1.8) * k - s / 2, ty - (p[1] - p[2] * 1.8) * k - s / 2, s, s); } }
+      g.fillStyle = '#8c7f8a'; for (const c of sim.wrecks) if (seen(c[0], c[1], 0)) g.fillRect(tx + c[0] * k - s / 2, ty - c[1] * k - s / 2, s, s); }
+    this.people(sim, W, H, k, tx, ty, pr, alpha, slide); g.drawImage(this.dots, 0, 0);
+    for (const n of sim.noises) { const a = sim.t - n.t; if (a < 60 && seen(n.x, n.y, 30)) { g.strokeStyle = `rgba(255,108,180,${1 - a / 60})`; g.lineWidth = 1.5 * pr; g.beginPath(); g.arc(tx + n.x * k, ty - n.y * k, (3 + a * .2) * pr * Math.min(1, .15 + this.k * 2), 0, 7); g.stroke(); } }
+    if (this.k > .9) for (const i of sim.larders) {                       // food shops: the ring empties with the shelves
+      const b = B[i]; if (!seen(b.x, b.y, 30)) continue;
+      const x = tx + b.d[1] * k, y = ty - b.d[2] * k, R = (b.food && b.food.some(f => f[0] === 'supermarket') ? 6 : 4) * pr;
+      g.lineWidth = 2.5 * pr; g.fillStyle = '#1c1422'; g.beginPath(); g.arc(x, y, R + 1.5 * pr, 0, 7); g.fill();
       g.strokeStyle = '#ffd9a8'; g.beginPath(); g.arc(x, y, R, -Math.PI / 2, -Math.PI / 2 + 6.283 * Math.min(1, sim.shelf(i) / sim.shelfMax[i])); g.stroke();
-    });
-    g.font = `600 ${14 * pr}px Barlow,system-ui,sans-serif`; g.textAlign = 'center'; g.lineJoin = 'round'; g.strokeStyle = '#1c1422d0'; g.lineWidth = 4 * pr; g.fillStyle = '#f4ebe4';
-    for (const [t, x, y] of this.labels) { g.strokeText(t, tx + x * k, ty - y * k); g.fillText(t, tx + x * k, ty - y * k); }
+    }
+    const X = i => tx + sim.x[i] * k, Y = i => ty - sim.y[i] * k, font = q => { g.font = `600 ${q * pr}px Barlow,system-ui,sans-serif`; }, taken = [];
+    const word = (t, x, y, q, c, must) => { font(q); const l = g.measureText(t).width / 2 + 3 * pr, r = [x - l, y - q * pr, x + l, y + 4 * pr]; if (!must && taken.some(o => o[0] < r[2] && o[2] > r[0] && o[1] < r[3] && o[3] > r[1])) return; taken.push(r); g.strokeStyle = '#1c1422d8'; g.lineWidth = 4 * pr; g.strokeText(t, x, y); g.fillStyle = c; g.fillText(t, x, y); };
+    g.textAlign = 'center'; g.lineJoin = 'round';
+    if (view) { const s = sw.stage; g.strokeStyle = '#1c1422'; g.lineWidth = 5 * pr; g.strokeRect(tx + s.x0 * k, ty - s.y1 * k, (s.x1 - s.x0) * k, (s.y1 - s.y0) * k); g.strokeStyle = '#ffd9a8'; g.lineWidth = 2.5 * pr; g.strokeRect(tx + s.x0 * k, ty - s.y1 * k, (s.x1 - s.x0) * k, (s.y1 - s.y0) * k); if (this.k < 1) word('In 3D', tx + s.x * k, ty - s.y1 * k - 6 * pr, 13, '#ffd9a8', true); }
+    for (const s of sim.stations) {
+      if (!seen(s.x, s.y, 0) || (!s.main && this.k < .15)) continue; const x = tx + s.x * k, y = ty - s.y * k, R = (s.main ? 5 : 3.5) * pr, n = s.wait.length;
+      g.fillStyle = s.shut ? '#8c7f8a' : '#f4ebe4'; g.strokeStyle = '#1c1422'; g.lineWidth = 2 * pr; g.fillRect(x - R, y - R, 2 * R, 2 * R); g.strokeRect(x - R, y - R, 2 * R, 2 * R);
+      if (n > 20 || s.shut || this.k > .15) word(s.name.replace(/^Nice /, '') + (s.shut ? ': closed' : n > 20 ? `: ${n.toLocaleString('en')} waiting` : ''), x, y + 17 * pr, 13, '#f4ebe4', n > 20);
+    }
+    for (const [t, x, y] of AREAS) if (seen(x, y, 0)) word(t, tx + x * k, ty - y * k, 14, '#f4ebe4');
+    if (seen(-900, -1400, 0)) word('Baie des Anges', tx - 900 * k, ty + 1400 * k, 14, '#9cc3dc');
     g.textAlign = 'left';
     for (const i of sim.diaries.keys()) if (sim.loc[i] !== 2) {
       g.fillStyle = sim.state[i] === 2 ? '#8ae64a' : sim.state[i] === 1 ? '#ff6cb4' : '#ffffff';
       g.beginPath(); g.arc(X(i), Y(i), 5 * pr, 0, 7); g.fill(); g.strokeStyle = '#1c1422'; g.lineWidth = 2 * pr; g.stroke();
-      g.lineWidth = 4 * pr; g.strokeText(sim.name[i], X(i) + 8 * pr, Y(i) + 5 * pr); g.fillText(sim.name[i], X(i) + 8 * pr, Y(i) + 5 * pr);
+      if (this.k > .3) { font(14); g.lineWidth = 4 * pr; g.strokeText(sim.name[i], X(i) + 8 * pr, Y(i) + 5 * pr); g.fillText(sim.name[i], X(i) + 8 * pr, Y(i) + 5 * pr); }
     }
-    if (view) {                                  // where the 3D camera stands and looks
+    if (view && this.k > .3) {                                            // where the 3D camera stands and looks
       const c = view.cam.position, t = view.ctl.target, a = Math.atan2(-(t.z - c.z), t.x - c.x), px = tx + c.x * k, py = ty + c.z * k, f = Math.atan(Math.tan(view.cam.fov * Math.PI / 360) * view.cam.aspect), L = Math.max(30 * pr, Math.hypot(t.x - c.x, t.z - c.z) * k * 1.3);
       g.fillStyle = 'rgba(255,217,168,.16)'; g.strokeStyle = '#ffd9a8'; g.lineWidth = 1.5 * pr; g.beginPath(); g.moveTo(px, py); g.lineTo(px + Math.cos(a - f) * L, py - Math.sin(a - f) * L); g.lineTo(px + Math.cos(a + f) * L, py - Math.sin(a + f) * L); g.closePath(); g.fill(); g.stroke();
     }
+  }
+  people(sim, W, H, k, tx, ty, pr, alpha, slide) {   // written straight into pixels: there can be a hundred thousand
+    const c = this.dots, g = c.getContext('2d'); if (c.width !== W || c.height !== H || !this.img) { c.width = W; c.height = H; this.img = g.createImageData(W, H); this.px = new Uint32Array(this.img.data.buffer); }
+    const P = this.px, S = sim.street; P.fill(0);
+    const city = this.k < .2, s = Math.max((city ? 1.3 : 2.1) * pr, k * 1.5), cls = this.cls && this.cls.length >= S.length ? this.cls : (this.cls = new Uint8Array(S.length * 2 + 64));
+    for (let q = 0; q < S.length; q++) { const i = S[q], t = sim.state[i]; cls[q] = t === 2 ? 2 : t === 1 ? 3 : sim.kind[i] === 3 ? 4 : sim.aware[i] ? 1 : 0; }
+    [[0xffffc08c, 1], [0xffffffff, city ? .9 : 1.2], [0xff4ae68a, city ? 1.5 : 1.2], [0xffb46cff, city ? 2 : 1.5], [0xff3c9aff, 1.8]].forEach(([col, m], n) => {
+      const d = Math.max(1, Math.round(s * m)), h = d >> 1;
+      for (let q = 0; q < S.length; q++) {
+        if (cls[q] !== n) continue; const i = S[q], a = sim.fine[i] ? alpha : slide, x = (tx + (sim.px[i] + (sim.x[i] - sim.px[i]) * a) * k | 0) - h, y = (ty - (sim.py[i] + (sim.y[i] - sim.py[i]) * a) * k | 0) - h;
+        if (x < 0 || y < 0 || x + d > W || y + d > H) continue;
+        for (let v = y; v < y + d; v++) P.fill(col, v * W + x, v * W + x + d);
+      }
+    });
+    g.putImageData(this.img, 0, 0);
   }
 }

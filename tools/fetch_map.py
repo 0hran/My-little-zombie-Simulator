@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Download raw map features around Place Masséna, Nice, from Overture Maps.
+"""Download raw map features for the whole city of Nice from Overture Maps.
 
 Overture republishes OpenStreetMap buildings, streets and land use (ODbL), plus
 places. It is read straight from the public S3 bucket, no account needed.
@@ -18,9 +18,9 @@ import pyarrow.fs as fs
 import shapely
 
 RELEASE = "2026-12-16.0"
-BBOX = (7.2655, 43.6935, 7.2795, 43.7020)  # west, south, east, north
+BBOX = (7.1700, 43.6380, 7.3350, 43.7700)  # west, south, east, north
 TYPES = {
-    "building": "buildings", "building_part": "buildings",
+    "building": "buildings", "division_area": "divisions",
     "segment": "transportation", "place": "places", "address": "addresses",
     "land_use": "base", "land": "base", "water": "base", "infrastructure": "base",
 }

@@ -1,11 +1,17 @@
 // node tests/check.js [seeds...]: checks that the books balance, in both levels of detail, and that key rules hold
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const Z = require('../js/sim.js');
-const world = new Z.World(JSON.parse(fs.readFileSync(path.join(__dirname, '../data/massena.json'))));
-const seeds = process.argv.slice(2).map(Number); if (!seeds.length) seeds.push(1, 2);
+const world = new Z.World(JSON.parse(fs.readFileSync(path.join(__dirname, '../data/nice.json'))));
+const seeds = process.argv.slice(2).filter(a => !a.includes('=')).map(Number); if (!seeds.length) seeds.push(1, 2);
+// the city with one person in twenty; `part=rules` or `part=runs` does half of the work
+const part = (process.argv.find(a => a.startsWith('part=')) || '').slice(5), Sim = class extends Z.Sim { constructor(w, o) { w.setStage(0, 40); super(w, { density: 5, ...o }); } };
 function audit(s) {
   const c = [0, 0, 0, 0]; let zAll = 0;
+  const riding = new Map(); let cars = 0; for (const l of s.lane.concat(s.yard)) for (const q of l) { cars++; for (const i of q.people) riding.set(i, q); }
+  assert.equal(cars, s.cars, 'cars on the roads');
   for (let i = 0; i < s.N; i++) {
+    if (s.loc[i] === Z.VEHICLE && s.veh[i]) assert.equal(riding.get(i), s.veh[i], 'seat in a car');
+    if (s.loc[i] !== Z.VEHICLE) assert(!riding.has(i), 'left the car');
     c[s.state[i]]++;
     if (s.loc[i] === Z.STREET) assert.equal(s.street[s.slot[i]], i, 'street list');
     if (s.loc[i] === Z.INSIDE) assert.equal(s.inside[s.bld[i]][s.slot[i]], i, 'building list');
@@ -18,19 +24,20 @@ function audit(s) {
   assert.equal(zAll, s.zInAll, 'zombies indoors');
   for (const q of [s.pantry, s.dry, s.fresh]) for (const v of q) assert(v >= 0 && Number.isFinite(v), 'food');
 }
-for (const seed of seeds) {
-  const s = new Z.Sim(world, { seed, incubation: [.17, 1, 20][seed % 3], alert: seed % 2 === 0, days: 12, rot: seed % 2 ? 5 : 0 });
+if (part !== 'rules') for (const seed of seeds) {
+  const s = new Sim(world, { seed, incubation: [.17, 1, 20][seed % 3], alert: seed % 2 === 0, days: 12, rot: seed % 2 ? 5 : 0, alarm: 100 });
   s.track(s.zero, true); let k = 0;
   while (s.step()) {                                       // the camera wanders in and out during the first hours, as a viewer's would
-    if (s.t > 8400 && s.t < 14000) { const c = s.t / 700 | 0; s.focus = c % 4 === 3 ? null : { x: (c * 97 % 500) - 250, y: (c * 61 % 400) - 200, r: 150 }; } else s.focus = null;
+    if (s.t > 8400 && s.t < 14000) { const c = s.t / 700 | 0; if (s.at !== c) { s.at = c; if (c % 3 === 0) s.setStage((c * 577 % 4000) - 2000, c * 311 % 2000); } const g = s.w.stage; s.focus = c % 4 === 3 ? null : { x: g.x + (c * 97 % 500) - 250, y: g.y + (c * 61 % 400) - 200, r: 150 }; } else s.focus = null;
     if (s.t >= k) { audit(s); k = s.t + (s.t < 40000 ? 1200 : 43200); }
   }
   assert(s.diaries.get(s.zero).length > 1, 'diary');
   if (seed % 2) assert.equal(s.count[Z.ZOMBIE] > 0 && s.t - Math.max(...s.born) > 8 * Z.DAY, false, 'old zombies fall apart');
   console.log(`seed ${seed} ok:`, s.count.join('/'), JSON.stringify(s.food), 'starved', s.starved);
 }
+if (part !== 'runs') {
 { // sight: in front yes, behind no; not knowing = looks from a distance, knowing = runs
-  const s = new Z.Sim(world, { seed: 3, curious: 100, flee: 100 }); s.focus = { x: 0, y: 0, r: 200 }; s.night = 0;
+  const s = new Sim(world, { seed: 3, curious: 100, flee: 100 }); s.focus = { x: 0, y: 0, r: 200 }; s.night = 0;
   const [a, z] = s.inside.flat().filter(i => i !== s.zero), n = s.w.nodeAt(0, 0), X = s.w.nx[n], Y = s.w.ny[n];
   s.goOut(z, n, X + 18, Y); s.setState(z, Z.ZOMBIE); s.wait[z] = 1e9; s.mode[z] = Z.DOWN; s.goOut(a, n, X, Y); s.buckets();
   assert(world.sees(X, Y, X + 18, Y), 'open square');
@@ -44,12 +51,12 @@ for (const seed of seeds) {
   console.log('sight ok');
 }
 { // running: fast on the first day, slow after, never when switched off
-  const s = new Z.Sim(world, { seed: 3 }); s.born[7] = 1000; s.t = 2000; assert.equal(s.chaseSpeed(7), 4);
+  const s = new Sim(world, { seed: 3 }); s.born[7] = 1000; s.t = 2000; assert.equal(s.chaseSpeed(7), 4);
   s.t = 1000 + Z.DAY; assert.equal(s.chaseSpeed(7), 2.5); s.o.runDays = 0; s.t = 1000; assert.equal(s.chaseSpeed(7), 2.5);
   console.log('running ok');
 }
 { // the bitten behave like people who know, and nobody can tell
-  const s = new Z.Sim(world, { seed: 3, flee: 100, incubation: 600 }); s.focus = { x: 0, y: 0, r: 200 }; s.night = 0;
+  const s = new Sim(world, { seed: 3, flee: 100, incubation: 600 }); s.focus = { x: 0, y: 0, r: 200 }; s.night = 0;
   const [a, z] = s.inside.flat().filter(i => i !== s.zero), n = s.w.nodeAt(0, 0), X = s.w.nx[n], Y = s.w.ny[n];
   s.goOut(z, n, X + 18, Y); s.setState(z, Z.ZOMBIE); s.goOut(a, n, X, Y); s.t = 100 + a % 2;
   s.know[a] = Z.BITE; s.energy[a] = 0; while (s.state[a] === Z.HUMAN) s.attack(z, a, false);
@@ -62,30 +69,30 @@ for (const seed of seeds) {
   console.log('bitten ok');
 }
 { // trust: joins, takes in, opens; distrust: none of it
-  const s = new Z.Sim(world, { seed: 3 }), folk = s.inside.flat().filter(i => i !== s.zero), [a, k] = folk, B = s.w.d.buildings;
+  const s = new Sim(world, { seed: 3 }), folk = s.inside.flat().filter(i => i !== s.zero), [a, k] = folk, B = s.w.d.buildings;
   const b = s.inside.findIndex((l, q) => l.length > 3 && B[q].u > s.flats[q].length + 3 && q !== s.home[a] && q !== s.home[k]);
   const go = t => { for (const i of folk) s.trust[i] = t; for (const i of [a, k]) { s.goOut(i, 5, s.w.nx[5], s.w.ny[5]); s.aware[i] = 1; s.choice[i] = 2; s.mode[i] = Z.TRAVEL; } s.dest[a] = s.home[a]; s.dest[k] = b; s.join(a, k); const joined = s.dest[a] === b; s.bar[b] = 100; const open = s.admitted(b); s.enter(a, b, -1); return [joined, open, s.inside[b].some(i => i !== a && s.unit[i] === s.unit[a])]; };
   assert.deepEqual(go(80), [true, true, true]); assert.deepEqual(go(20), [false, false, false]); console.log('trust ok');
 }
 { // senses: sound, darkness, blindness
-  const s = new Z.Sim(world, { seed: 3 }); s.focus = { x: 0, y: 0, r: 200 }; s.night = 0;
+  const s = new Sim(world, { seed: 3 }); s.focus = { x: 0, y: 0, r: 200 }; s.night = 0;
   const [a, z] = s.inside.flat().filter(i => i !== s.zero), n = s.w.nodeAt(0, 0), X = s.w.nx[n], Y = s.w.ny[n];
   s.goOut(z, n, X + 20, Y); s.setState(z, Z.ZOMBIE); s.head[z] = Math.PI; s.goOut(a, n, X, Y); s.mode[a] = Z.TRAVEL; s.buckets();
   assert.equal(s.sense(z), -1, 'blind: a walker 20 m away is not heard'); s.mode[a] = Z.FLEE; assert.equal(s.sense(z), a, 'a runner is'); s.sneak[a] = 1; assert.equal(s.sense(z), -1, 'a sneaker is not');
   s.o.blind = 0; assert.equal(s.sense(z), a, 'seen by day'); s.night = 1; assert.equal(s.sense(z), -1, 'not in the dark');
   s.o.blind = 2; s.o.blindP = 50; let c = 0; for (let i = 0; i < s.N; i++) c += s.isBlind(i); assert(c > s.N * .45 && c < s.N * .55, 'about half blind');
   s.o.blind = 3; s.t = 8 * Z.DAY; assert(s.isBlind(z) && s.isBlind(a), 'all blind after a week'); s.t = 0;
-  s.hum(); const l = s.zoneB.filter(b => s.hIn[b] > 0).sort((p, q) => s.hIn[p] - s.hIn[q]); assert(s.bNoise[l.at(-1)] > s.bNoise[l[0]] * 2, 'crowded buildings are louder');
+  s.big = new Uint8Array(8192).fill(1); s.hum(); const l = s.zoneB.filter(b => s.hIn[b] > 0).sort((p, q) => s.hIn[p] - s.hIn[q]); assert(s.bNoise[l.at(-1)] > s.bNoise[l[0]] * 2, 'crowded buildings are louder');
   s.emit(X, Y, 110, 60); s.field(); assert(s.aV[s.cell(X + 60, Y)] > 0 && s.aV[s.cell(X + 200, Y)] < 90, 'sound carries'); console.log('senses ok');
 }
 { // knowledge: learned alone or from someone trusted
-  const s = new Z.Sim(world, { seed: 3 }), [a, k, m] = s.inside.flat().filter((i, q) => i !== s.zero && q % 50 === 0);
+  const s = new Sim(world, { seed: 3 }), [a, k, m] = s.inside.flat().filter((i, q) => i !== s.zero && q % 50 === 0);
   for (const i of [a, k, m]) { s.aware[i] = 1; s.choice[i] = 2; s.asleep[i] = 0; } s.trust[a] = s.trust[k] = 90; s.trust[m] = 10; s.know[k] = 7;
   s.teach(k, m); assert.equal(s.know[m], 0, 'distrustful: not told'); s.teach(k, a); assert.equal(s.know[a] & 1, 1, 'told by a trusted person'); assert(s.trust[a] < 90, 'trusts less');
   console.log('knowledge ok');
 }
 { // street barricades: built on the quiet side, stop zombies until broken, people climb over
-  const s = new Z.Sim(world, { seed: 3 }), w = world, [a, k, ...rest] = s.inside.flat().filter(i => i !== s.zero), q = w.sites.find(b => Math.hypot(b.x, b.y) < 200 && b.w < 16);
+  const s = new Sim(world, { seed: 3 }), w = world, [a, k, ...rest] = s.inside.flat().filter(i => i !== s.zero), q = w.sites.find(b => Math.hypot(b.x, b.y) < 200 && b.w < 16);
   s.focus = { x: q.x, y: q.y, r: 150 }; s.t = 14400; s.night = 0;
   for (let i = 0; i < 12; i++) { const z = rest[i]; s.goOut(z, q.to, q.x + q.ux * 40, q.y + q.uy * 40); s.setState(z, Z.ZOMBIE); s.wait[z] = 1e9; s.fine[z] = 1; }
   s.goOut(a, q.from, w.nx[q.from], w.ny[q.from]); s.trust[a] = 90; s.aware[a] = 1; s.norm = m => m; s.coarse(1);
@@ -97,5 +104,21 @@ for (const seed of seeds) {
   [s.x[k], s.y[k]] = X(3); s.stuck[k] = 0; let over = false; for (let i = 0; i < 200 && !over; i++) { s.move(k, ...X(-4), 1); over = (s.x[k] - b.x) * b.ux + (s.y[k] - b.y) * b.uy < 0; } assert(over, 'people climb over');
   while (b.s > 0) s.batter(b, 5); assert.equal(s.walls.length, 0, 'broken'); console.log('street barricades ok');
 }
-const run = () => { const s = new Z.Sim(world, { seed: 5, days: 1 }); while (s.step()); return JSON.stringify(s.tally()); };
-assert.equal(run(), run(), 'same seed, same day'); console.log('deterministic');
+{ // homes, the alarm and the ways out
+  const s = new Sim(world, { seed: 1, alarm: 60 }); let home = 0, all = 0; for (let i = 0; i < s.people; i++) { if (s.kind[i] < 2) assert(s.home[i] >= 0, 'residents and hotel guests have a home'); else assert(s.home[i] < 0); }
+  while (!s.panic && s.t < 20000) s.step(); assert(s.panic, 'the city hears'); const t0 = s.t; while (s.t < t0 + 3600) s.step();
+  let aware = 0, street = 0; for (let i = 0; i < s.people; i++) if (s.state[i] === Z.HUMAN && s.loc[i] !== Z.AWAY) { all++; aware += s.aware[i]; if (s.loc[i] === Z.INSIDE && s.bld[i] === s.home[i]) home++; if (s.loc[i] === Z.STREET && s.mode[i] !== Z.PLATFORM) street++; }
+  assert(aware > all * .95, 'nearly everyone knows'); assert(home > all * .5 && home > street * 5, `most are at home: ${home} of ${all}, ${street} in the street`);
+  while (s.t < t0 + 14400) s.step(); assert(s.out.car > 0 && s.out.train > 0 && s.out.foot > 0, 'people get out by car, train and on foot'); console.log('homes and escape ok', home, 'home,', street, 'street,', JSON.stringify(s.out));
+}
+{ // traffic: a road lets no more cars through than it can carry, and fills up
+  const s = new Sim(world, { seed: 4 }), L = world.links.find(l => l.exit && l.lanes === 1), folk = s.inside.flat().filter(i => i !== s.zero).slice(0, 300); let n = 0;
+  for (const i of folk) if (s.startCar([i], Z.GATE, 0, L.id)) n++; assert.equal(n, 300); let most = 0;
+  for (let k = 0; k < 120; k++) { s.t += 5; s.moveCars(5); most = Math.max(most, s.lane[L.id].length); }
+  const gone = 300 - s.cars; assert(gone > 0 && gone <= L.flow * s.part * 600 + 2, 'flow'); assert(most <= s.caps[L.id] + 1, 'room'); console.log('traffic ok', gone, 'cars through in ten minutes, at most', most, 'on the road');
+}
+}
+if (part !== 'rules') {
+const run = () => { const s = new Sim(world, { seed: 5, days: .3 }); while (s.step()); return JSON.stringify(s.tally()); };
+assert.equal(run(), run(), 'same seed, same morning'); console.log('deterministic');
+}
