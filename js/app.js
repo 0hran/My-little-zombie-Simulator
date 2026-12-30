@@ -252,6 +252,7 @@ $('fit').onclick = () => map.fit();
 $('zoomin').onclick = () => map.show(world.stage.x, world.stage.y, Math.min($('cv').clientWidth, $('cv').clientHeight) / 1150);
 $('tableb').onclick = () => { table(); $('tabled').showModal(); };
 $('tclose').onclick = () => $('tabled').close();
+$('lowb').onclick = () => { const on = document.body.classList.toggle('focus'); $('lowb').textContent = on ? 'Show lower panels' : 'Hide lower panels'; $('lowb').setAttribute('aria-expanded', !on); chart.w = 0; };
 const F = { kill: ['kill', v => v == 0 ? 'never' : `×${(v / 100).toFixed(1)}`], runspeed: ['runSpeed', v => `${(+v).toFixed(1)} m/s`], speed: ['zombieSpeed', v => `${(+v).toFixed(1)} m/s`], police: ['police', v => num(+v)], alarm: ['alarm', v => num(+v)], exodus: ['exodus', v => v + '%'], cars: ['cars', v => v + '%'], trains: ['trains', v => v == 0 ? 'none' : v], seats: ['seats', v => num(+v)], cardio: ['cardio', v => v], trust: ['trust', v => v], pantry: ['pantry', v => `${v} days`], flee: ['flee', v => v + '%'], curious: ['curious', v => v + '%'], blindp: ['blindP', v => v + '%'], blinddays: ['blindDays', v => v == 1 ? '1 day' : `${v} days`] };
 const mix = [1, 2, 3, 9, 4, 5, 6];
 $('mix').innerHTML = mix.map(c => `<label>${Z.CHOICES[c]} <output id="o-c${c}"></output><input id="c${c}" type="range" min="0" max="100" step="1"></label>`).join('');

@@ -47,6 +47,8 @@ footer{padding:10px 16px 8px}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.grow{flex:1}
 label.turn{margin:0 0 0 8px;color:var(--soft)}label.turn select{margin-left:6px;font-size:16px;padding:0 8px}
 #play{min-width:84px}
+body.focus #cast,body.focus .low{display:none}
+@media(max-width:800px){body.focus #d3{height:64vh}body.focus #map{height:60vh}body.focus main[data-v=map] #map,body.focus main[data-v=d3] #d3{height:80vh}}
 #chart{flex:1;position:relative;height:128px;margin-top:8px}
 #svg{width:100%;height:100%;display:block}
 #svg text{font:500 13px Barlow,system-ui,sans-serif;fill:var(--soft)}
