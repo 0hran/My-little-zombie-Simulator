@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body class="focus">
 <header>
   <h1>Zombie outbreak in Nice</h1>
   <output id="clock">06:00</output>
@@ -43,8 +43,12 @@
     <p class="hint">Click the map to show that place in 3D</p>
     <p class="cred">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, <a href="https://overturemaps.org">Overture Maps</a>, <a href="https://land.copernicus.eu/">EU Copernicus</a></p>
   </section>
+  <aside id="low" aria-label="Characters and figures">
+    <nav id="cast" aria-label="Tracked characters"></nav>
+    <div id="chart"><svg id="svg" role="img" aria-label="People in the city over time, by state"></svg><div id="tip" hidden></div></div>
+    <div id="doing" hidden></div>
+  </aside>
 </main>
-<nav id="cast" class="scroll" aria-label="Tracked characters"></nav>
 <footer>
   <div class="bar">
     <button id="play" class="main">Pause</button>
@@ -56,12 +60,9 @@
     <label class="turn" for="incub">Bitten turn after <select id="incub"><option value="0.1667">10 seconds</option><option value="0.5">30 seconds</option><option value="1" selected>1 minute</option><option value="5">5 minutes</option><option value="20">20 minutes</option><option value="60">1 hour</option><option value="180">3 hours</option><option value="360">6 hours</option><option value="720">12 hours</option><option value="1440">1 day</option><option value="4320">3 days</option></select></label>
     <button id="virus" aria-pressed="false">Give someone the virus</button>
     <span class="grow"></span>
-    <button id="lowb" aria-expanded="true" aria-controls="cast chart">Hide lower panels</button>
+    <button id="lowb" aria-expanded="false" aria-controls="low">Show panel</button>
     <button id="tableb">Log and figures</button>
     <button id="setb">Set up</button>
-  </div>
-  <div class="low"><div id="chart"><svg id="svg" role="img" aria-label="People in the city over time, by state"></svg><div id="tip" hidden></div></div>
-  <div id="doing" hidden></div>
   </div>
 </footer>
 <dialog id="setd">

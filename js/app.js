@@ -53,7 +53,7 @@ function play(on) { playing = on; $('play').textContent = sim && sim.t >= sim.en
 let cam = -1, own = false;             // person the camera follows; own = the viewer picked the angle
 function followPerson(i) {
   cam = i; own = false; if (d3) d3.chosen = who >= 0 ? who : i;
-  if (i >= 0) { setFollow(false); sim.track(i, true); if (view === 'map' && d3) document.querySelector('[data-v="both"]').click(); chase(); }
+  if (i >= 0) { setFollow(false); sim.track(i, true); if (view === 'map' && d3) document.querySelector(document.body.classList.contains('focus') ? '[data-v="both"]' : '[data-v="d3"]').click(); chase(); }
   else if (d3) { d3.follow = false; d3.focusAt = null; }
   $('fp').hidden = i < 0; if (i >= 0) $('fp').textContent = `Following ${sim.name[i]} ✕`;
 }
@@ -271,7 +271,9 @@ $('soundb').onclick = () => { map.sound = !map.sound; $('soundb').setAttribute('
 $('zoomin').onclick = () => map.show(world.stage.x, world.stage.y, Math.min($('cv').clientWidth, $('cv').clientHeight) / 1150);
 $('tableb').onclick = () => { table(); $('tabled').showModal(); };
 $('tclose').onclick = () => $('tabled').close();
-$('lowb').onclick = () => { const on = document.body.classList.toggle('focus'); $('lowb').textContent = on ? 'Show lower panels' : 'Hide lower panels'; $('lowb').setAttribute('aria-expanded', !on); chart.w = 0; };
+const side = open => { document.body.classList.toggle('focus', !open); $('lowb').textContent = open ? 'Hide panel' : 'Show panel'; $('lowb').setAttribute('aria-expanded', open); chart.w = 0; dirty = 0; };      // on the right, in place of the 2D map
+$('lowb').onclick = () => side(document.body.classList.contains('focus'));
+$('views').addEventListener('click', e => { if (e.target.dataset.v && e.target.dataset.v !== 'd3') side(false); });      // asking for the map puts the panel away
 const F = { kill: ['kill', v => v == 0 ? 'never' : `×${(v / 100).toFixed(1)}`], runspeed: ['runSpeed', v => `${(+v).toFixed(1)} m/s`], speed: ['zombieSpeed', v => `${(+v).toFixed(1)} m/s`], police: ['police', v => num(+v)], alarm: ['alarm', v => num(+v)], soldiers: ['soldiers', v => num(+v)], army: ['army', v => v == 0 ? 'never' : num(+v)], exodus: ['exodus', v => v + '%'], cars: ['cars', v => v + '%'], trains: ['trains', v => v == 0 ? 'none' : v], seats: ['seats', v => num(+v)], cardio: ['cardio', v => v], trust: ['trust', v => v], bravery: ['bravery', v => v], outnumber: ['outnumber', v => `${v} to 1`], pantry: ['pantry', v => `${v} days`], flee: ['flee', v => v + '%'], curious: ['curious', v => v + '%'], blindp: ['blindP', v => v + '%'], blinddays: ['blindDays', v => v == 1 ? '1 day' : `${v} days`] };
 const mix = [1, 2, 3, 4, 11, 6, 10, 9, 5];
 $('mix').innerHTML = mix.map(c => `<label>${Z.CHOICES[c]} <output id="o-c${c}"></output><input id="c${c}" type="range" min="0" max="100" step="1"></label>`).join('');
