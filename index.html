@@ -57,6 +57,9 @@
     <h2>Set up the outbreak</h2>
     <p id="origin"></p>
     <label>Chasing speed when they can’t run <output id="o-speed"></output><input id="speed" type="range" min="0.8" max="4" step="0.1"></label>
+    <label>Zombies’ eyes <select id="blind"><option value="1">all blind, hunt by sound alone</option><option value="2">some are blind</option><option value="3">some are blind, then all go blind</option><option value="0">all can see and hear</option></select></label>
+    <label id="l-blindp">Chance that a zombie is blind <output id="o-blindp"></output><input id="blindp" type="range" min="0" max="100" step="5"></label>
+    <label id="l-blinddays">Every zombie is blind after <output id="o-blinddays"></output><input id="blinddays" type="range" min="1" max="60" step="1"></label>
     <label>How easily people kill zombies <output id="o-kill"></output><input id="kill" type="range" min="0" max="500" step="10"></label>
     <label>Average fitness (cardio) <output id="o-cardio"></output><input id="cardio" type="range" min="10" max="90" step="1"></label>
     <label>Average trust in strangers <output id="o-trust"></output><input id="trust" type="range" min="0" max="100" step="1"></label>
@@ -84,7 +87,9 @@
   <h2>How it is modelled</h2>
   <p>Building outlines, heights, streets and trees come from OpenStreetMap through Overture Maps. OpenStreetMap does not list flats, so the number per building is estimated from footprint, floors and an average flat of 62 m². Buildings with no use tag that look like housing are counted as housing. Each person who sees a zombie, hears a warning or shares a building with one weighs six choices (go home, hide, barricade, leave, fight, warn others) against their situation. People, their daily routines and how the infection behaves are invented. The ground is flat.</p>
   <p>What the 3D camera shows, at speeds up to ×300, runs in one-second steps with sight lines and collisions. Everything else, and everything at faster speeds, runs as a simpler 2D model fitted to give similar outbreaks. So the same seed can play out differently depending on where you look.</p>
-  <p>People see 130° ahead, up to 45 m, unless a wall is in the way. Food shops come from OpenStreetMap; how much they hold is a guess by type of shop. Lorries restock them only when no zombie is near. Tap water is assumed to keep running.</p>
+  <p>Noise: walking is heard at about 10 m, running at 28 m, building a barricade at 45 m, a scream in the street at 110 m and a gunshot at 130 m. A building hums louder the more people are awake in it. Zombies go to the loudest thing they hear. Those that can see are also drawn to lit windows at night. These distances are guesses.</p>
+  <p>People first only know that some others are violent. They learn the rest by seeing it, or from someone they trust: that the bitten turn, that zombies hunt by sound, that crowded buildings attract them.</p>
+  <p>People see 130° ahead, up to 45 m by day and 16 m at night, unless a wall is in the way. Food shops come from OpenStreetMap; how much they hold is a guess by type of shop. Lorries restock them only when no zombie is near. Tap water is assumed to keep running.</p>
   <div class="acts"><button id="tclose" class="main">Close</button></div>
 </dialog>
 <script src="vendor/three.min.js"></script>

@@ -25,12 +25,19 @@ The ground is flat.
 
 Nobody disappears when they leave the screen; only the level of detail changes. The coarse catch rate is fitted to the detailed level, not to any preferred outcome. `node tests/compare.js` compares the two. They match in the median, not run by run, so the same seed can go differently depending on where you look.
 
+With the default settings the simple level runs about 5 to 7 minutes behind the detailed one while the outbreak grows, and reaches the same total.
+
 ## Rules
 
 Nothing is scripted after patient zero turns at about 08:24. The outcome comes from the rules, so some seeds end when patient zero is killed at once.
 
 - **Turning time** is set on the main bar, from 10 seconds to 12 hours, and applies to every new bite, even mid-run.
-- **Sight:** people see 130° ahead, up to 45 m, unless a wall blocks the view, and notice anything within 5 m. Zombies see 25 m.
+- **Sight:** people see 130° ahead, up to 45 m by day and 16 m at night, unless a wall blocks the view, and notice anything within 5 m. Zombies that can see have 25 m by day and 9 m at night.
+- **Blind zombies:** by default every zombie is blind and hunts by sound alone. The other settings are: some are blind, some are blind and the rest go blind after a number of days, or all can see.
+- **Noise:** walking is heard at about 10 m, running at 28 m, building a barricade at 45 m, a bite indoors at 45 m, a scream in the street at 110 m, a gunshot at 130 m. A building is louder the more people are awake in it (6 × the square root of their number, in metres). Zombies walk to the loudest sound, and try the doors of loud buildings more often.
+- **Light:** people awake at night light their windows; those who hide or barricade switch them off. Only zombies that can see are drawn to light.
+- **What people know:** first only that some people are violent. Then, in any order the evidence allows, that the bitten become zombies (which costs 15 points of trust), that zombies hunt by sound (they then keep quiet and sneak), and that crowded buildings attract them (they then prefer small groups). They learn by seeing it, or from family and people they trust.
+- **Street barricades:** someone who feels that there are many zombies on one side of a street and few on the other can block it from wall to wall. Neighbours who trust them help. Zombies batter it down; people can climb over in about eight seconds.
 - **Running:** zombies chase at 4 m/s during their first day, then at 2.5 m/s. People sprint at roughly 2 to 3.5 m/s and tire. How long and how fast zombies run is in "Set up".
 - **Knowing:** a person either knows about zombies or does not. Those who don't know go closer to look, staying about 10 m away, until they understand. Those who know run (92% by default, less for fighters).
 - **Food:** homes start with a few days of food. When it runs out people go to a shop, bargain, steal or scavenge, or hold out. Lorries restock shops only when no zombie is near. Tap water is assumed to keep running.

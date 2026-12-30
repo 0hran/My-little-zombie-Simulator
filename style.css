@@ -40,8 +40,8 @@ a{color:inherit}
 .key .in{background:var(--alive)}.key .out{background:none;box-shadow:inset 0 0 0 1.5px var(--alive)}.key .bit{background:var(--bitten)}.key .zed{background:var(--zombie)}
 .opts{display:flex;flex-wrap:wrap;gap:6px}
 .low{display:flex;gap:20px;align-items:center}
-#doing{flex:0 0 470px;font-size:13px;display:grid;grid-template-columns:1fr 1fr;gap:4px 16px}#doing[hidden]{display:none}#doing b{grid-column:1/-1;font-weight:600}
-#doing div{display:grid;grid-template-columns:104px 68px auto;align-items:center}#doing i{height:7px;border-radius:0 4px 4px 0;background:var(--sun)}
+#doing{flex:0 0 470px;font-size:13px;display:grid;grid-template-columns:1fr 1fr;gap:4px 16px}#doing[hidden]{display:none}#doing b{grid-column:1/-1;font-weight:600}label[hidden]{display:none!important}
+#doing div{display:grid;grid-template-columns:124px 68px auto;align-items:center}#doing i{height:7px;border-radius:0 4px 4px 0;background:var(--sun)}
 h3{font-size:17px;margin:20px 0 0}.mix{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 20px}.mix label{margin:8px 0 0}
 footer{padding:10px 16px 8px}
 .bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.grow{flex:1}

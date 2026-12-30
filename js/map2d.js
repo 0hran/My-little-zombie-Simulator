@@ -42,6 +42,7 @@ class Map2D {
     });
     g.strokeStyle = '#ffd9a8'; g.lineWidth = Math.max(1.2 * pr / k, .8);          // barricaded
     this.b.forEach((p, i) => { if (sim.bar[i] > 15) g.stroke(p); });
+    for (const b of sim.walls) if (b.s >= 10) for (const [c, q] of [['#1c1422', 7], [b.done ? '#ffe14a' : '#ffe14a90', 4]]) { g.strokeStyle = c; g.lineWidth = Math.max(q * pr / k, q / 2); g.beginPath(); g.moveTo(b.ax, b.ay); g.lineTo(b.bx, b.by); g.stroke(); }      // blocked streets
     if (selected >= 0) { g.strokeStyle = '#ffd9a8'; g.lineWidth = 4 * pr / k; g.stroke(this.b[selected]); }
     g.strokeStyle = '#bcaebb'; g.lineWidth = pr / k; g.setLineDash([6 * pr / k, 5 * pr / k]); g.strokeRect(x0, y0, x1 - x0, y1 - y0); g.setLineDash([]);
     g.setTransform(1, 0, 0, 1, 0, 0);

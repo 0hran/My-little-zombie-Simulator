@@ -159,6 +159,8 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
     const plank = (y, r) => { const g = new THREE.BoxGeometry(3.4, .34, .16); g.rotateZ(r); return g.translate(0, y, 0); };
     this.planks = new THREE.InstancedMesh(this.merge([[plank(.7, .12), 0xc98a45], [plank(1.4, -.14), 0xb87838], [plank(2.1, .08), 0xd79a55], [box(1.1, 1.2, .9, -.9, .6, .2), 0x8a5a34], [box(.9, .8, .9, .7, .4, .3), 0x6f7f96]]), new THREE.MeshLambertMaterial({ vertexColors: true }), this.d.buildings.length);
     this.planks.frustumCulled = false; this.scene.add(this.planks); this.dummy = new THREE.Object3D();
+    this.heap = new THREE.InstancedMesh(this.merge([[box(2.1, .75, 1.7, 0, .5, 0), 0x7d8794], [box(1.3, .6, 1.5, 0, 1.15, 0), 0x39404c], [box(.8, 1, .8, -.7, 1.9, .1, .2), 0x4f7a4a], [box(1.9, .25, .5, .1, 1.7, .5, .3), 0xc98a45], [box(1.8, .2, .5, 0, 2.2, -.2, -.25), 0xb87838], [box(.7, .7, .7, .6, 1.9, -.2, .1), 0x8a5a34]]), new THREE.MeshLambertMaterial({ vertexColors: true }), 1500);
+    this.heap.count = 0; this.heap.frustumCulled = false; this.scene.add(this.heap);
     const fan = new THREE.CircleGeometry(1, 24, -1.137, 2.274); fan.rotateX(-Math.PI / 2);      // 130 degrees, facing east
     this.fan = new THREE.Mesh(fan, new THREE.MeshBasicMaterial({ color: 0xffd9a8, transparent: true, opacity: .3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -20, polygonOffsetUnits: -100, side: THREE.DoubleSide })); this.scene.add(this.fan);
     const rim = [0, 0, 0]; for (let k = 0; k <= 24; k++) { const q = -1.137 + 2.274 * k / 24; rim.push(Math.cos(q), 0, -Math.sin(q)); }
@@ -183,6 +185,15 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
       o.position.set(b.d[1], 0, -b.d[2]); o.rotation.y = Math.atan2(nx[2 * b.d[0]] - b.d[1], -(nx[2 * b.d[0] + 1] - b.d[2])); o.scale.setScalar(.7 + s / 160); o.updateMatrix(); this.planks.setMatrixAt(n++, o.matrix);
     });
     this.planks.count = n; this.planks.instanceMatrix.needsUpdate = true;
+    n = 0;                              // street barricades: cars, bins and planks from wall to wall
+    for (const b of this.sim ? this.sim.walls : []) {
+      const l = Math.hypot(b.bx - b.ax, b.by - b.ay), c = Math.max(1, Math.round(l / 2)); if (b.s < 3) continue;
+      for (let k = 0; k < c && n < 1500; k++) {
+        const u = (k + .5) / c, sc = .25 + b.s / 100 * (.75 + .15 * ((k * 7) % 3));
+        o.position.set(b.ax + (b.bx - b.ax) * u, 0, -(b.ay + (b.by - b.ay) * u)); o.rotation.y = Math.atan2(b.by - b.ay, b.bx - b.ax) + (k % 2 ? Math.PI : 0); o.scale.set(l / c / 2.1, sc, 1); o.updateMatrix(); this.heap.setMatrixAt(n++, o.matrix);
+      }
+    }
+    this.heap.count = n; this.heap.instanceMatrix.needsUpdate = true;
   }
   sky(t) {
     const h = 6 + t % 86400 / 3600, K = [[6, 0x4a4468, 0x6a6a92, .3, .25], [7, 0xf0b48c, 0xffd0a0, .75, .5], [9, 0xb9dcec, 0xfff0d8, 1.15, .62], [13, 0xa9d6ee, 0xfffaf0, 1.25, .66], [18, 0xf2d3a6, 0xffd9a0, 1.05, .55], [20, 0xe0805c, 0xff9a60, .55, .42], [21, 0x3a2f55, 0x8080c0, .22, .3], [23, 0x161329, 0x8090d0, .2, .24], [29, 0x1b1830, 0x8090d0, .2, .24], [30, 0x4a4468, 0x9090b0, .3, .27]];
@@ -257,7 +268,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
     this.pin.visible = on && s.bites < 40;
     if (on) { const top = s.loc[z] === ZSim.INSIDE ? this.d.buildings[s.bld[z]].h + 4 : 2 * scale; this.pin.position.set(s.x[z], top + 2 * scale + Math.sin(tau * 3) * .4, -s.y[z]); this.pin.scale.setScalar(Math.max(.6, scale * .6)); this.pin.material.color.set(s.state[z] === ZSim.ZOMBIE ? 0x86e043 : 0xff5fae); }
     const me = this.chosen, seen = me >= 0 && s.loc[me] !== ZSim.AWAY; this.mark.visible = seen; if (seen) { this.mark.position.set(s.x[me], .4, -s.y[me]); this.mark.scale.setScalar(1.4 * scale); }
-    this.fan.visible = seen && s.loc[me] === ZSim.STREET && s.fine[me] === 1 && s.state[me] !== ZSim.DEAD; if (this.fan.visible) { this.fan.position.set(s.x[me], .35, -s.y[me]); this.fan.rotation.y = s.head[me]; this.fan.scale.setScalar(s.state[me] === ZSim.ZOMBIE ? 25 : 45); }
+    this.fan.visible = seen && !(s.state[me] === ZSim.ZOMBIE && s.isBlind(me)) && s.loc[me] === ZSim.STREET && s.fine[me] === 1 && s.state[me] !== ZSim.DEAD; if (this.fan.visible) { this.fan.position.set(s.x[me], .35, -s.y[me]); this.fan.rotation.y = s.head[me]; this.fan.scale.setScalar(s.sight(s.state[me] === ZSim.ZOMBIE ? 25 : 45)); }
     this.names(scale);
     this.rings.forEach((m, k) => { const n = s.noises[s.noises.length - 1 - k], age = n ? s.t + alpha - n.t : 99; m.visible = age < 45; if (m.visible) { m.position.set(n.x, .5, -n.y); m.scale.setScalar(1 + age * .22 * scale); m.material.opacity = 1 - age / 45; } });
     this.r.render(this.scene, this.cam);
