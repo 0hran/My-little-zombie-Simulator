@@ -95,7 +95,7 @@ class Map2D {
       const b = B[i]; if (!seen(b.x, b.y, 30)) continue;
       const x = tx + b.d[1] * k, y = ty - b.d[2] * k, R = (b.food && b.food.some(f => f[0] === 'supermarket') ? 6 : 4) * pr;
       g.lineWidth = 2.5 * pr; g.fillStyle = '#1c1422'; g.beginPath(); g.arc(x, y, R + 1.5 * pr, 0, 7); g.fill();
-      g.strokeStyle = '#ffd9a8'; g.beginPath(); g.arc(x, y, R, -Math.PI / 2, -Math.PI / 2 + 6.283 * Math.min(1, sim.shelf(i) / sim.shelfMax[i])); g.stroke();
+      g.strokeStyle = '#ffd9a8'; g.beginPath(); g.arc(x, y, R, -Math.PI / 2, -Math.PI / 2 + 6.283 * Math.min(1, sim.shelf[i] / sim.shelfMax[i])); g.stroke();
     }
     for (const b of sim.army || []) {                                     // bridges held by the army: a bar across the road
       const x = tx + b.x * k, y = ty - b.y * k, l = Math.max(7 * pr / Math.hypot(b.bx - b.ax, b.by - b.ay) * 2, k), dx = (b.bx - b.ax) / 2 * l, dy = -(b.by - b.ay) / 2 * l; for (const [c, q] of [['#1c1422', 8], ['#f4ebe4', 4.5]]) { g.strokeStyle = c; g.lineWidth = q * pr; g.beginPath(); g.moveTo(x - dx, y - dy); g.lineTo(x + dx, y + dy); g.stroke(); }
