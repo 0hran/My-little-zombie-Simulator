@@ -18,9 +18,18 @@ Object.assign(W.World.prototype, {
     this.varLinks = this.links.filter(l => { for (let i = 1; i < l.nodes.length; i++) if (over(l.nodes[i - 1], l.nodes[i])) return true; return false; }).map(l => l.id);
     /* Every other way from Nice into another town: [corner in Nice, corner outside, type of street, name of the road]. */
     this.ring = []; for (let k = 0; k < this.ea.length; k++) { let a = this.ea[k], b = this.eb[k]; const c = this.ec[k] % 20; if (c > 12 || !T[a] === !T[b] || over(a, b)) continue; if (T[a]) [a, b] = [b, a]; const x = this.nx[a], y = this.ny[a], t = names[T[b]]; this.ring.push([a, b, c, c > 5 ? '' : c === 0 ? 'the A8 motorway' : t === 'Colomars' && x < -5300 ? 'the road to the Mercantour' : `the road to ${t}`]); }
+    if (!this.varWays.length && !this.ring.length) return this.border();
     this.ringLinks = this.links.filter(l => { for (let i = 1; i < l.nodes.length; i++) { const a = l.nodes[i - 1], b = l.nodes[i]; if (!T[a] !== !T[b] && !over(a, b)) return true; } return false; }).map(l => l.id);
     this.townMid = names.map((_, t) => { let x = 0, y = 0, s = 0; this.d.buildings.forEach((b, i) => { if (this.townOf[i] === t && b.u) { x += b.x * b.u; y += b.y * b.u; s += b.u; } }); return [x / (s || 1), y / (s || 1)]; });
   },
+  border() {                          // a region in one piece: its ways out are the streets that leave the map
+    const G = this.isGate; for (let k = 0; k < this.ea.length; k++) { let a = this.ea[k], b = this.eb[k]; const c = this.ec[k] % 20; if (c > 12 || !G[a] === !G[b]) continue; if (G[a]) [a, b] = [b, a]; const n = this.areas.length ? this.nearest(this.nx[a], this.ny[a]) : ''; this.ring.push([a, b, c, c > 5 ? '' : c === 0 ? 'the A8 motorway' : `the road out at ${n}`]); }
+    this.ringLinks = this.links.filter(l => l.nodes.some(v => G[v])).map(l => l.id); this.townMid = [[0, 0]];
+  },
+  ferries() {                         // the way of each boat, corner by corner: over the sea nothing branches off
+    return this.boats.map(([a, b, c]) => { const l = [a, b], E = v => this.to.subarray(this.off[v], this.off[v + 1]); let v = b, p = a; for (let k = 0; k < 2000 && this.off[v + 1] - this.off[v] === 2; k++) { const n = E(v)[0] === p ? E(v)[1] : E(v)[0]; p = v; v = n; l.push(v); } return l; });
+  },
+  nearest(x, y) { let n = '', bd = Infinity; for (const [a, u, v] of this.named) { const d = (u - x) ** 2 + (v - y) ** 2; if (d < bd) { bd = d; n = a; } } return n; },
   /* A place across a street where it can be blocked, for streets without walls on both sides. */
   bar(a, b, wide) {
     const { nx, ny } = this, dx = nx[b] - nx[a], dy = ny[b] - ny[a], l = Math.hypot(dx, dy) || 1, ux = dx / l, uy = dy / l, x = (nx[a] + nx[b]) / 2, y = (ny[a] + ny[b]) / 2;
@@ -51,6 +60,7 @@ Object.assign(Z.Sim.prototype, {
     this.townOn = new Uint8Array(n); this.townOn[0] = 1; this.asleepT = n > 1 ? 2 ** n - 2 : 0; this.homeTown = new Uint8Array(this.N); for (let i = 0; i < this.people; i++) if (this.home[i] >= 0) this.homeTown[i] = w.townOf[this.home[i]];
     this.townOpen = new Uint8Array(n); this.townOpen[0] = 1; this.townFort = new Uint8Array(n); this.townFolk = new Uint32Array(n); for (let i = 0; i < this.people; i++) this.townFolk[this.homeTown[i]]++; this.roomAt = -1e9;      // open: on the map; townFolk[0]: Nice at the start, commuters and visitors included
     const zn = w.zoneNodes.length; this.deadZ = new Uint8Array(zn); this.folk0 = new Uint32Array(zn); for (let g = 0; g < this.homes; g++) this.folk0[w.zone[B[this.gHome[g]].d[0]]] += this.gPeople[g].length;
+    for (const [, a, b] of w.boats) this.addWall(Object.assign({ site: { from: a, to: b, x: 0, y: 0 }, s: 100, t: Infinity, done: true, safe: b, army: true, sealed: true, boat: true }, w.bar(a, b, 4)));      // the boats to the islands: only the living get on
     if (!w.nearTown) {                                             // squares of 192 m within about 500 m of the houses of each town, one bit per town
       const M = w.nearTown = new Uint32Array(w.SQN), s = b => [(b.x - w.x0) / 192 | 0, (b.y - w.y0) / 192 | 0]; B.forEach((b, k) => { const t = w.townOf[k]; if (!t || !b.u) return; const [i, j] = s(b); for (let v = Math.max(0, j - 3); v <= j + 3; v++) for (let u = Math.max(0, i - 3); u <= i + 3; u++) if (u < w.SQ) M[v * w.SQ + u] |= 1 << t; });
     }
@@ -247,7 +257,7 @@ Object.assign(Z.Sim.prototype, {
     const o = text.replace(/^Order: /, ''), T = o[0].toUpperCase() + o.slice(1) + '.';
     this.tweet(/train|tram|track|station/i.test(o) ? 'Transport' : /soldier|army|bridge|every road|streets blocked/i.test(o) ? 'Army' : /police|officer|shoot/i.test(o) ? 'Police' : type === 'alert' || type === 'police' ? 'City hall' : 'Witness', T, x, y);
   },
-  zoneName(x, y) { const w = this.w, t = w.town[w.nodeAt(x, y)]; if (t) return w.towns[t]; let n = '', bd = Infinity; for (const [a, u, v] of PLACES) { const d = (u - x) ** 2 + (v - y) ** 2; if (d < bd) { bd = d; n = a; } } return n; },
+  zoneName(x, y) { const w = this.w, t = w.town[w.nodeAt(x, y)]; return t ? w.towns[t] : w.nearest(x, y); },
   setUp(b) {                          // a barricade stands: neighbours say so, the army counts them
     if (b.army) { this.fresh1++; return; } if (this.t - (this.saidAt || -1e9) < 1200) { this.others = (this.others || 0) + 1; return; }      // one message in twenty minutes speaks for all
     const more = this.others ? ` Since our last message residents have also blocked ${this.others} other street${this.others > 1 ? 's' : ''}.` : ''; this.saidAt = this.t; this.others = 0; const n = this.place2(b).replace('in a side street', 'near ' + this.zoneName(b.x, b.y)); this.tweet('Neighbours', (b.hold === undefined ? `We have blocked the street ${n}. Take another way.` : `Our barricade ${n} stands and we man it. Knock before you climb over.`) + more, b.x, b.y);
@@ -277,16 +287,15 @@ Object.assign(Z.Sim.prototype, {
   /* ---------------- saving ---------------- */
   /* Everything that changes during a run, as plain data; what follows from the map and the settings is made again. */
   save() {
-    this.finish(); const o = { rng: this.r.get(), o0: this.o0 }; for (const k of Object.keys(this)) if (!SKIP.has(k) && typeof this[k] !== 'function') o[k] = this[k]; o.varShut = this.w.varShut; return o;
+    this.finish(); const o = { rng: this.r.get(), o0: this.o0 }; for (const k of Object.keys(this)) if (!SKIP.has(k) && typeof this[k] !== 'function') o[k] = this[k]; o.varShut = this.w.varShut; o.regions = this.reg && this.reg.save(); return o;
   },
   load(o) {
-    if (o.N !== this.N || o.homes !== this.homes) return false; const w = this.w, all = this.o; for (const k in o) if (!['rng', 'o0', 'varShut'].includes(k)) this[k] = o[k]; this.o = { ...all, ...o.o }; if (!o.townOpen) { if (o.wide) this.townOpen.fill(1); this.townFort = this.townOn.map((v, t) => t && v); } delete this.wide; this.r.set(o.rng); w.shutVar(!!o.varShut); this.focus = null; this.job1 = null; this.exitT = null; this.gw = 0;
+    if (o.N !== this.N || o.homes !== this.homes) return false; const w = this.w, all = this.o; for (const k in o) if (!['rng', 'o0', 'varShut', 'regions'].includes(k)) this[k] = o[k]; this.o = { ...all, ...o.o }; if (!o.townOpen) { if (o.wide) this.townOpen.fill(1); this.townFort = this.townOn.map((v, t) => t && v); } delete this.wide; this.r.set(o.rng); w.shutVar(!!o.varShut); this.focus = null; this.job1 = null; this.exitT = null; this.gw = 0;
     const key = s => s.from + ',' + s.to, at = new Map(w.sites.map(s => [key(s), s])); for (const b of this.walls) { const s = at.get(key(b.site)); if (s && Math.abs(s.x - b.x) + Math.abs(s.y - b.y) < .1) b.site = s; }
-    for (const i of this.street) this.fine[i] = 0; this.close = []; this.cz = this.linked = undefined; this.near = null; this.swept = false; return true;
+    for (const i of this.street) this.fine[i] = 0; this.close = []; this.cz = this.linked = undefined; this.near = null; this.swept = false; if (o.regions) this.reg = Z.Regions.from(o.regions, this); return true;
   },
 });
-const PLACES = [['Masséna', 0, 0], ['Garibaldi', 777, 463], ['Gambetta', -1183, 700], ['the old town', 400, -130], ['Libération', -612, 1323], ['the port', 1200, 60], ['the Gare Thiers', -600, 800], ['Riquier', 1600, 930], ['Cimiez', 420, 1950], ['Magnan', -2037, -602], ['Saint-Roch', 1818, 1700], ['Fabron', -2900, -1000], ['L’Ariane', 2627, 4450], ['Pasteur', 1080, 2850], ['the airport', -4850, -3500], ['Carras', -3250, -1900], ['Caucade', -4500, -1700], ['La Madeleine', -3000, 1700], ['Mont Boron', 2350, -300], ['Saint-Sylvestre', -1714, 3050], ['Saint-Isidore', -6100, 1500], ['Las Planas', -1757, 3700], ['Gairaut', -860, 4400], ['Rimiez', 500, 4500], ['Bellet', -4600, 5300], ['Bon Voyage', 1650, 3750]];
 const NEXT = Z.NEXT = ['density', 'seed', 'police', 'soldiers', 'garrison', 'pantry', 'cars'];
-const SKIP = new Set(['w', 'r', 'job1', 'gHome', 'gUnit', 'gPeople', 'flats', 'name', 'life', 'larders', 'larderBy', 'sun', 'zoneB', 'zoneSites', 'exitT', 'bigOf', 'mark', 'hz', 'hp', 'link', 'gw', 'o0', 'kind', 'home', 'homeUnit', 'grp', 'shelfMax', 'ox', 'oy', 'homeTown', 'folk0', 'townGar', 'cz', 'cp', 'clink', 'linked', 'close', 'closeS', 'near']);
+const SKIP = new Set(['reg', 'quiet', 'w', 'r', 'job1', 'gHome', 'gUnit', 'gPeople', 'flats', 'name', 'life', 'larders', 'larderBy', 'sun', 'zoneB', 'zoneSites', 'exitT', 'bigOf', 'mark', 'hz', 'hp', 'link', 'gw', 'o0', 'kind', 'home', 'homeUnit', 'grp', 'shelfMax', 'ox', 'oy', 'homeTown', 'folk0', 'townGar', 'cz', 'cp', 'clink', 'linked', 'close', 'closeS', 'near']);
 if (node) module.exports = Z;
 })(typeof self !== 'undefined' ? self : this);

@@ -8,6 +8,7 @@ flats. The assumptions are the constants below.
 
     pip install numpy shapely
     python tools/build_map.py <raw-dir> data/nice.json
+    python tools/build_map.py <raw-dir> data/cannes.json cannes        (another region, see regions.py)
 """
 import heapq
 import json
@@ -23,8 +24,11 @@ from shapely.geometry import LineString, Point, Polygon, box, shape
 from shapely.ops import substring, unary_union
 from shapely.strtree import STRtree
 
+from regions import REGIONS
+
 T0 = time.time()
-LON0, LAT0 = 7.2702, 43.6972
+REGION = REGIONS[sys.argv[3]] if len(sys.argv) > 3 else None
+LON0, LAT0 = REGION["centre"] if REGION else (7.2702, 43.6972)
 KX = 111320 * math.cos(math.radians(LAT0))
 KY = 111130
 
@@ -62,7 +66,7 @@ def project(g):
     return shapely.transform(g, lambda c: (c - (LON0, LAT0)) * (KX, KY))
 
 
-WGS = box(7.09, 43.63, 7.40, 43.90)
+WGS = box(*REGION["box"]).buffer(.01) if REGION else box(7.09, 43.63, 7.40, 43.90)
 
 
 def local(kind):
@@ -101,9 +105,14 @@ def ring(r):
 TOWNS = ["Nice", "Saint-Laurent-du-Var", "La Gaude", "Saint-Jeannet", "Gattières", "Carros", "Colomars", "Castagniers", "Saint-Blaise", "Saint-Martin-du-Var",
          "La Roquette-sur-Var", "Levens", "Aspremont", "Falicon", "Tourrette-Levens", "Saint-André-de-la-Roche", "Cantaron", "Drap", "La Trinité",
          "Villefranche-sur-Mer", "Beaulieu-sur-Mer", "Saint-Jean-Cap-Ferrat"]
-land = {name(p): g for g, p in local("division_area") if name(p) in TOWNS and p["subtype"] == "locality" and p.get("class") == "land"}
+if REGION:
+    TOWNS = REGION["towns"]
+land = {name(p): g for g, p in local("division_area") if name(p) in TOWNS and p["subtype"] == ("country" if name(p) == "Monaco" else "locality") and p.get("class") == "land"}
 city = unary_union([land[t].buffer(1) for t in TOWNS])
 AREA = max(polys(city.buffer(150).buffer(-50)), key=lambda q: q.area)       # smooth out the jagged edge of the communes
+ISLES = [q for q in polys(city.buffer(150).buffer(-50)) if q.disjoint(AREA) and q.area > 3e5] if REGION else []      # joined to the coast by a strip of sea: the way of the boat
+for q in sorted(ISLES, key=AREA.distance):
+    AREA = max(polys(unary_union([AREA, q, shapely.shortest_line(AREA, q).buffer(40)])), key=lambda g: g.area)
 AREA = Polygon(AREA.exterior).simplify(8)
 shapely.prepare(AREA)
 VIEW = box(*AREA.buffer(250).bounds)
@@ -390,7 +399,7 @@ def track(ls):
 
 near_rail = [pieces[i][0] for i in raised if pieces[i][3] == 1]
 shapely.prepare(near_rail)
-rail, tram = track(rails), track(trams)
+rail, tram = track(rails), track(trams) if trams else ([], [], [], [])
 say("raised bridges", len(raised), "raised street nodes", len(high), "tunnel nodes", len(deep), "raised tracks", sum(1 for z in rail[1] if z))
 road_nodes = len(nodes)
 say("street nodes", road_nodes, "edges", len(edges))
@@ -436,6 +445,40 @@ for a in set(grid_nodes):
             edge(a, walk_nodes[q], OPEN, 0)
 
 walkable = lambda c: 1 < c <= OPEN
+
+# boats: from the coast to each island, and from island to island, a straight line that only the living may take (see js/command.js)
+boats = []
+if ISLES:
+    def shore(g):
+        return [v for v in walk_nodes if shapely.contains_xy(g, *(np.array(nodes[v]) / 10))]
+    port, done = (Point(-300, -350), []) if sys.argv[3] == "cannes" else (Point(0, 0), [])
+    adj2 = defaultdict(list)
+    for (a, b), (c, _, _) in edges.items():
+        if walkable(c):
+            adj2[a].append(b); adj2[b].append(a)
+    def part(g):                          # the largest connected network on an island
+        left, best = set(shore(g)), []
+        while left:
+            st2, c = [left.pop()], []
+            while st2:
+                v = st2.pop(); c.append(v)
+                for w in adj2[v]:
+                    if w in left: left.discard(w); st2.append(w)
+            best = max(best, c, key=len)
+        return best
+    at = lambda v: np.array(nodes[v]) / 10
+    main = min((v for v in walk_nodes if len(adj2[v]) > 1), key=lambda v: np.hypot(*(at(v) - (port.x, port.y))))
+    for g in ISLES:
+        isle = part(g)
+        froms = [main] if not done else done[-1]
+        a, b = min(((a, b) for a in froms for b in isle), key=lambda q: np.hypot(*(at(q[0]) - at(q[1]))))
+        p, q, prev = at(a), at(b), a
+        n = max(2, math.ceil(np.hypot(*(q - p)) / 17)); ends = []
+        for k in range(1, n + 1):
+            cur = b if k == n else node(*(p + (q - p) * k / n))
+            edge(prev, cur, OPEN, 0); ends.append(cur); prev = cur
+        boats.append((a, ends[0], ends[1])); done.append(isle)
+        say("boat", round(np.hypot(*(q - p))), "m, island network", len(isle))
 
 
 def biggest(ok):
@@ -530,6 +573,8 @@ for i, (g, b) in enumerate(zip(bgeo, info)):
     blist.append(rec)
 
 
+if REGION:
+    boats = [[new[v] for v in b] for b in boats if all(v in new for v in b)]
 town_tree = STRtree([land[t] for t in TOWNS])
 town = town_tree.query_nearest(shapely.points(N / 10), all_matches=False)[1]          # the town of every street corner, as runs of [town, how many]
 runs = []
@@ -544,6 +589,19 @@ def deltas(a):
 
 
 labels = {k: [dm(np.median([p[0] for p in v])), dm(np.median([p[1] for p in v]))] for k, v in stops.items()}
+mids = []
+if REGION:                                # a region is one piece; the communes only give their names
+    B = shapely.points([(g.centroid.x, g.centroid.y) for g in bgeo])
+    where = town_tree.query_nearest(B, all_matches=False)[1]
+    for t, n in enumerate(TOWNS):
+        k = [i for i in range(len(bgeo)) if where[i] == t and info[i][2] < 2 and info[i][3]]
+        c = np.array([[bgeo[i].centroid.x, bgeo[i].centroid.y] for i in k]); w = np.array([info[i][3] for i in k])
+        m = (c * w[:, None]).sum(0) / w.sum()
+        near = np.hypot(*(c - m).T); dense = np.array([w[np.hypot(*(c - c[j]).T) < 300].sum() for j in np.argsort(near)[:400]])       # the busiest place near the middle
+        b = c[np.argsort(near)[:400]][dense.argmax()]
+        mids.append([n, round(b[0]), round(b[1]), int(w.sum())])
+    say(mids)
+    runs = [0, len(N)]
 data = dict(
     origin=[LON0, LAT0], area=ring(AREA.exterior), view=[round(v) for v in VIEW.bounds], buildings=blist, streets=streets,
     layers=dict(sea=flat(sea, 1.5, 200), beach=flat(unary_union(layers["beach"]).difference(sea), .5, 60), green=flat(green, 1.2, 60),
@@ -558,7 +616,8 @@ data = dict(
     gates=gates, spots=sorted({new[v] for v in spots if v in new and new[v] in foot}),
     sites=[deltas([s[0] for s in sites]), [s[1] - s[0] for s in sites], [s[2] for s in sites], [s[3] for s in sites]],
     schools=[i for i, p in enumerate(bprops) if name(p) and SCHOOL.search(name(p)) and not re.search("ancien", name(p), re.I)],
-    towns=[TOWNS, runs], stations=[[n, dm(c.x), dm(c.y)] for n, c in stations], stops=labels)
+    **(dict(region=sys.argv[3], communes=mids, boats=boats) if REGION else {}),
+    towns=[[REGION["title"]] if REGION else TOWNS, runs], stations=[[n, dm(c.x), dm(c.y)] for n, c in stations], stops=labels)
 with open(out, "w") as fh:
     fh.write("{\n" + ",\n".join(f"{json.dumps(k)}:{json.dumps(v, ensure_ascii=False, separators=(',', ':'))}" for k, v in data.items()) + "\n}\n")
 say("written", {k: f"{len(json.dumps(v, separators=(',', ':'))) / 1e6:.2f} MB" for k, v in data.items()})

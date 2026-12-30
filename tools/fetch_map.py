@@ -5,7 +5,7 @@ Overture republishes OpenStreetMap buildings, streets and land use (ODbL), plus
 places. It is read straight from the public S3 bucket, no account needed.
 
     pip install pyarrow shapely
-    python tools/fetch_map.py <output-dir>
+    python tools/fetch_map.py <output-dir> [region, see regions.py]
 """
 import json
 import os
@@ -17,8 +17,12 @@ import pyarrow.dataset as ds
 import pyarrow.fs as fs
 import shapely
 
+from regions import REGIONS
+
 RELEASE = "2026-12-16.0"
 BBOX = (7.1000, 43.6380, 7.3700, 43.9100)  # west, south, east, north
+if len(sys.argv) > 2:
+    BBOX = REGIONS[sys.argv[2]]["box"]
 TYPES = {
     "building": "buildings", "division_area": "divisions",
     "segment": "transportation", "place": "places", "address": "addresses",

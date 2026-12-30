@@ -4,7 +4,8 @@ Each line, per direction: name, kind (0 tram, 1 train), stops [name, metres alon
 import heapq, json, math, os, sys
 from collections import defaultdict
 
-path = os.path.join(os.path.dirname(__file__), "..", "data", "nice.json")
+REGION = sys.argv[2] if len(sys.argv) > 2 else "nice"        # only Nice has trams
+path = os.path.join(os.path.dirname(__file__), "..", "data", REGION + ".json")
 d = json.load(open(path)); LON0, LAT0 = d["origin"]
 KX, KY = 111320 * math.cos(math.radians(LAT0)), 111130          # as in build_map.py
 xy = lambda p: ((p["lon"] - LON0) * KX, (p["lat"] - LAT0) * KY)
@@ -55,7 +56,7 @@ def pack(name, kind, line, stops, under):
 
 lines = []
 # ---- trams
-E = json.load(open(f"{sys.argv[1]}/trams.json"))["elements"]
+E = json.load(open(f"{sys.argv[1]}/trams.json"))["elements"] if REGION == "nice" else []
 N, W = ({e["id"]: e for e in E if e["type"] == t} for t in ("node", "way"))
 for r in sorted((e for e in E if e["type"] == "relation"), key=lambda e: e["tags"]["ref"]):
     ways = [W[m["ref"]] for m in r["members"] if m["type"] == "way" and m["role"] == "" and m["ref"] in W]
@@ -107,6 +108,13 @@ ST = {n: (x / 10, y / 10) for n, x, y in d["stations"]}
 LINES = [("Coast train", ["west", "Saint-Laurent-du-Var", "Nice Saint-Augustin", "Nice-Ville", "Nice Riquier", "Villefranche-sur-Mer", "Beaulieu-sur-Mer", "east"]), ("Paillon train", ["Nice-Ville", "Nice Pont Michel", "L'Ariane - La Trinité", "La Trinité-Victor", "Drap - Cantaron", "Halte de Fontanil - Lycée de Drap", "north"]),
          ("Pine cone train", ["Nice - CP", "Gambetta", "Parc Impérial", "Saint-Philippe", "La Madeleine", "Crémat - Le P.A.L.", "Saint-Isidore", "Lingostière", "Bellet", "Colomars - La Manda", "La Bédoule", "Castagniers", "Saint-Martin du Var",
                              "Pont Charles Albert", "Baus Roux", "Plan-du-Var", "north"])]
+LINES = dict(nice=LINES,
+    cannes=[("Coast train", ["west", "Théoule-sur-Mer", "Mandelieu-la-Napoule", "Cannes-la-Bocca", "Cannes", "Golfe-Juan Vallauris", "Juan-les-Pins", "Antibes", "Biot", "Villeneuve-Loubet", "Cagnes-sur-Mer", "Le Cros-de-Cagnes", "east"]),
+            ("Grasse train", ["Cannes", "Le Bosquet", "La Frayère", "Ranguin", "north"])],
+    grasse=[("Grasse train", ["Grasse", "Mouans-Sartoux", "south"])],
+    menton=[("Coast train", ["west", "Èze-sur-Mer", "Cap d'Ail", "Monaco - Monte Carlo", "Roquebrune-Cap-Martin", "Carnolès", "Menton", "Menton - Garavan", "east"]),
+            ("Tende train", ["west", "Peillon Sainte-Thècle", "Peille", "L´Escarène", "Touët-de-l'Escarène", "Sospel", "north"])])[REGION]
+print("stations", sorted(ST))
 deg1 = [k for k in G if len(G[k]) == 1]
 for name, via in LINES:
     stops = []
@@ -123,7 +131,7 @@ for name, via in LINES:
     full = legs[0][:]
     for l in legs[1:]: full += l[1:]
     def out(k, side):                    # on to where the track leaves the map
-        edge = {"west": lambda p: -p[0], "east": lambda p: p[0], "north": lambda p: p[1]}[side]
+        edge = {"west": lambda p: -p[0], "east": lambda p: p[0], "north": lambda p: p[1], "south": lambda p: -p[1]}[side]
         far = max(edge(pos[e]) for e in deg1); reach = set()
         D, H = {k: 0}, [(0, k)]
         while H:
@@ -134,7 +142,7 @@ for name, via in LINES:
                 if c + l < D.get(q, 1e9): D[q] = c + l; heapq.heappush(H, (c + l, q))
         goal = max(reach, key=lambda m: edge(pos[m])); return route({k: 0}, {goal}) or [k]
     if via[0] == "west": full = out(full[0], "west")[::-1][:-1] + full
-    if via[-1] in ("north", "east"): full = full + out(full[-1], via[-1])[1:]
+    if via[-1] in ("north", "east", "south"): full = full + out(full[-1], via[-1])[1:]
     L = [pos[k] for k in full]; U = [G[a][b][1] for a, b in zip(full, full[1:])]
     lines.append(pack(name, 1, L, stops, U)); lines.append(pack(name, 1, L[::-1], stops[::-1], U[::-1]))
 

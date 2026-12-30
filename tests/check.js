@@ -85,7 +85,7 @@ if (due()) { // senses: sound, darkness, blindness
   s.o.blind = 0; assert.equal(s.sense(z), a, 'seen by day'); s.night = 1; assert.equal(s.sense(z), -1, 'not in the dark');
   s.o.blind = 2; s.o.blindP = 50; let c = 0; for (let i = 0; i < s.N; i++) c += s.isBlind(i); assert(c > s.N * .45 && c < s.N * .55, 'about half blind');
   s.o.blind = 3; s.t = 8 * Z.DAY; assert(s.isBlind(z) && s.isBlind(a), 'all blind after a week'); s.t = 0;
-  s.big = new Uint8Array(8192).fill(1); s.hum(); const l = s.zoneB.filter(b => s.hIn[b] > 0).sort((p, q) => s.hIn[p] - s.hIn[q]); assert(s.bNoise[l.at(-1)] > s.bNoise[l[0]] * 2, 'crowded buildings are louder');
+  s.big = new Uint8Array(s.w.SQN).fill(1); s.hum(); const l = s.zoneB.filter(b => s.hIn[b] > 0).sort((p, q) => s.hIn[p] - s.hIn[q]); assert(s.bNoise[l.at(-1)] > s.bNoise[l[0]] * 2, 'crowded buildings are louder');
   s.emit(X, Y, 110, 60); s.field(); assert(s.aV[s.cell(X + 60, Y)] > 0 && s.aV[s.cell(X + 200, Y)] < 90, 'sound carries'); console.log('senses ok');
 }
 if (due()) { // knowledge: learned alone or from someone trusted

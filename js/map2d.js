@@ -1,11 +1,10 @@
 /* 2D map of the whole city. The streets and buildings are painted once per view and reused; people, cars and
    infected buildings are drawn on top. */
 'use strict';
-const AREAS = [['Masséna', 0, 0], ['Garibaldi', 777, 463], ['Gambetta', -1183, 700], ['Old town', 400, -130], ['Libération', -612, 1323], ['Port', 1200, 60], ['Gare Thiers', -600, 800], ['Riquier', 1600, 930], ['Cimiez', 420, 1950], ['Magnan', -2037, -602], ['Saint-Roch', 1818, 1700], ['Fabron', -2900, -1000], ['L’Ariane', 2627, 4450], ['Pasteur', 1080, 2850], ['Airport', -4850, -3500], ['Arénas', -4740, -3000], ['Carras', -3250, -1900], ['Caucade', -4500, -1700], ['La Madeleine', -3000, 1700], ['Mont Boron', 2350, -300], ['Saint-Sylvestre', -1714, 3050], ['Saint-Isidore', -6100, 1500], ['Lingostière', -6590, 2700], ['Las Planas', -1757, 3700], ['Gairaut', -860, 4400], ['Rimiez', 500, 4500], ['Bellet', -4600, 5300], ['Bon Voyage', 1650, 3750],
-  ['Saint-Laurent-du-Var', -6753, -2584], ['La Gaude', -8921, 2580], ['Saint-Jeannet', -9151, 5411], ['Gattières', -7396, 7005], ['Carros', -5998, 9270], ['Colomars', -3950, 6890], ['Castagniers', -3731, 10288], ['Saint-Martin-du-Var', -6230, 13130], ['La Roquette-sur-Var', -5595, 15493], ['Levens', -2937, 16903], ['Aspremont', -2059, 8677], ['Falicon', -163, 6105], ['Tourrette-Levens', 103, 10217], ['Saint-André-de-la-Roche', 1471, 5207], ['Drap', 4418, 6492], ['La Trinité', 4169, 4858], ['Villefranche-sur-Mer', 3370, 977], ['Beaulieu-sur-Mer', 4939, 1128], ['Saint-Jean-Cap-Ferrat', 4838, -983]];
+let AREAS = [];                        // names on the map: quarters or communes of the region shown, see js/places.js
 class Map2D {
   constructor(canvas, world, onPick) {
-    this.c = canvas; this.g = canvas.getContext('2d'); this.w = world; this.d = world.d; this.user = false; this.touched = 0;
+    AREAS = world.areas; this.c = canvas; this.g = canvas.getContext('2d'); this.w = world; this.d = world.d; this.user = false; this.touched = 0;
     const ring = (p, r) => { for (let i = 0; i < r.length; i += 2) i ? p.lineTo(r[i], r[i + 1]) : p.moveTo(r[0], r[1]); p.closePath(); };
     const path = polys => { const p = new Path2D(); for (const poly of polys) for (const r of poly) ring(p, r); return p; };
     this.look = [['green', '#2b3a35'], ['beach', '#5a4a4c'], ['paved', '#54455a'], ['sea', '#173a56'], ['water', '#245a78'], ['massena', '#79647a']].map(([k, c]) => [path(this.d.layers[k]), c]);
@@ -71,6 +70,7 @@ class Map2D {
     for (const t of this.tiles.values()) if (t.x < x1 + 150 && t.x + 650 > x0 && t.y < y1 + 150 && t.y + 650 > y0) g.fill(t.p, 'evenodd');
     g.strokeStyle = '#d8c9d6'; g.lineWidth = Math.max(1.5, 1 * pr / k); g.setLineDash([5 * pr / k, 3 * pr / k]); g.stroke(this.rail); g.setLineDash([]);
     g.strokeStyle = '#4f8f96'; g.lineWidth = Math.max(1.2, 1.2 * pr / k); for (const p of this.tramways) g.stroke(p);      // tram lines, also where they run under ground
+    if (this.w.boats.length) { const B = this.ferry || (this.ferry = this.w.ferries()); g.strokeStyle = '#9cc3dc'; g.lineWidth = Math.max(2, 1.4 * pr / k); g.setLineDash([2 * pr / k, 5 * pr / k]); g.beginPath(); for (const l of B) l.forEach((v, i) => i ? g.lineTo(this.w.nx[v], this.w.ny[v]) : g.moveTo(this.w.nx[v], this.w.ny[v])); g.stroke(); g.setLineDash([]); }      // boats to the islands
     g.lineCap = 'butt'; g.strokeStyle = '#a996ab'; g.setLineDash([3 * pr / k, 4 * pr / k]); for (const [p, w] of this.under) { g.lineWidth = Math.max(w * .6, pr / k); g.stroke(p); } g.setLineDash([]);      // tunnels
     for (const [p, w, q, from] of this.over) if (k / pr >= from) { const l = Math.max(w, pr / k); g.strokeStyle = '#1c1422'; g.lineWidth = l + 2.4 * pr / k; g.stroke(p); g.strokeStyle = q; g.lineWidth = l; g.stroke(p); } g.lineCap = 'round';      // bridges, over what they cross
     g.strokeStyle = '#bcaebb'; g.lineWidth = 1.2 * pr / k; g.setLineDash([6 * pr / k, 5 * pr / k]); g.stroke(this.edge); g.setLineDash([]);
@@ -80,7 +80,7 @@ class Map2D {
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); g.setTransform(k, 0, 0, -k, tx, ty); g.fillStyle = '#5f5e62'; const x0 = -tx / k - 80, x1 = (W - tx) / k + 80, y1 = ty / k + 80, y0 = (ty - H) / k - 80; g.beginPath(); let n = 0;
     for (let i = 0; i < B.length; i++) { const b = B[i]; if (bare[i] !== 1 || b.x < x0 || b.x > x1 || b.y < y0 || b.y > y1) continue; for (const r of b.p) { g.moveTo(r[0], r[1]); for (let j = 2; j < r.length; j += 2) g.lineTo(r[j], r[j + 1]); g.closePath(); } if (++n % 400 === 0) { g.fill('evenodd'); g.beginPath(); } } g.fill('evenodd');
     if (!this.living) return; g.fillStyle = 'rgba(12,9,16,.5)'; g.fillRect(x0, y0, x1 - x0, y1 - y0); g.fillStyle = '#58b4ff'; g.beginPath(); n = 0;      // the living people map: the rest dark, houses with someone alive bright; from far, how many there are
-    const $ = id => document.getElementById(id), far = k / pr < .15; $('lkn').textContent = `${this.alive(sim).toLocaleString('en')} alive ${this.region ? 'on the map' : 'in Nice'}`; $('lkfar').hidden = !far; $('lknear').hidden = far;
+    const $ = id => document.getElementById(id), far = k / pr < .15; $('lkn').textContent = `${this.alive(sim).toLocaleString('en')} alive ${this.region ? 'on the map' : this.w.place.on}`; $('lkfar').hidden = !far; $('lknear').hidden = far;
     if (far) { const w = this.w, s = 96, c = this.crowd; g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingEnabled = k * s < 12 * pr; g.drawImage(c, tx + w.x0 * k, ty - (w.y0 + c.height * s) * k, c.width * s * k, c.height * s * k); return; }
     for (let i = 0; i < B.length; i++) { const b = B[i]; if (bare[i] !== 2 || b.x < x0 || b.x > x1 || b.y < y0 || b.y > y1) continue; for (const r of b.p) { g.moveTo(r[0], r[1]); for (let j = 2; j < r.length; j += 2) g.lineTo(r[j], r[j + 1]); g.closePath(); } if (++n % 400 === 0) { g.fill('evenodd'); g.beginPath(); } } g.fill('evenodd');
   }
@@ -96,7 +96,7 @@ class Map2D {
     const w = this.c.clientWidth, h = this.c.clientHeight, g = this.g, pr = Math.min(2, devicePixelRatio || 1);
     if (!w || !h) return;
     const W = Math.round(w * pr), H = Math.round(h * pr), now = performance.now(); if (this.c.width !== W || this.c.height !== H) { this.c.width = W; this.c.height = H; }
-    const [x0, y0, x1, y1] = this.whole ? this.d.zone : [-8200, -5000, 6200, 6600], B = this.d.buildings, sw = this.w;
+    const [x0, y0, x1, y1] = this.whole ? this.d.zone : this.w.place.view || this.d.zone, B = this.d.buildings, sw = this.w;
     if (!this.user) { this.cx = (x0 + x1) / 2; this.cy = (y0 + y1) / 2; this.k = Math.min(w / (x1 - x0), h / (y1 - y0)) * .97; }
     const M0 = sim.sums && sim.sums.measures; this.open = M0 ? M0.open : [1]; this.region = this.open.indexOf(1, 1) > 0; const every = this.open.every(v => v); if (!this.region) this.whole = false;
     const k = this.k * pr, tx = W / 2 - this.cx * k, ty = H / 2 + this.cy * k, a0 = this.at0, same = a0 && a0.k === k && a0.tx === tx && a0.ty === ty && a0.W === W && a0.H === H;
@@ -151,7 +151,7 @@ class Map2D {
     }
     for (const [t, x, y] of AREAS) if (this.open[sw.town[sw.nodeAt(x, y)]] && seen(x, y, 0)) word(t, tx + x * k, ty - y * k, 14, '#f4ebe4');
     if (this.k > .07) for (const v of sw.hills) if (seen(sw.nx[v], sw.ny[v], 0)) word(`▲ ${Math.round(sw.high[v])} m`, tx + sw.nx[v] * k, ty - sw.ny[v] * k, 12, '#e8cfa6');
-    if (seen(-900, -1400, 0)) word('Baie des Anges', tx - 900 * k, ty + 1400 * k, 14, '#9cc3dc');
+    for (const [t, x, y] of sw.place.sea) if (seen(x, y, 0)) word(t, tx + x * k, ty - y * k, 14, '#9cc3dc');
     g.textAlign = 'left';
     for (const i of sim.diaries.keys()) if (sim.loc[i] !== 2) {
       g.fillStyle = sim.state[i] === 2 ? '#8ae64a' : sim.state[i] === 1 ? '#ff6cb4' : '#ffffff';

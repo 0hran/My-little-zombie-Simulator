@@ -33,7 +33,7 @@ Object.assign(Z.Sim.prototype, {
     this.leg = new Array(this.N).fill(null); this.on = new Array(this.N).fill(null); this.infested = 0; this.aboard = 0; this.avoid = new Map();      // avoid: stop -> until when nothing stops there
     for (const s of this.stations) s.lines = L.filter(l => l.kind && l.out && l.stops.some(q => q.name === s.name)).length;
   },
-  westShut(l) { return this.army && l.name === 'Coast train' ? (l.stops.findIndex(s => s.name === 'Nice Saint-Augustin') < l.stops.length / 2 ? 'in' : 'out') : ''; },
+  westShut(l) { return this.army && l.name === 'Coast train' && this.w.varWays.length ? (l.stops.findIndex(s => s.name === 'Nice Saint-Augustin') < l.stops.length / 2 ? 'in' : 'out') : ''; },
   first(l) { return this.westShut(l) === 'in' ? l.stops.findIndex(s => s.name === 'Nice Saint-Augustin') : 0; },
   final(l) { return this.westShut(l) === 'out' ? l.stops.findIndex(s => s.name === 'Nice Saint-Augustin') : l.stops.length - 1; },      // no train crosses the Var once the bridges are closed
   leaves(l) { return l.out && !this.noRail && !this.blocked.has(l.name) && this.westShut(l) !== 'out'; },

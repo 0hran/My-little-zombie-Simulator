@@ -20,7 +20,7 @@ Object.assign(Z.Sim.prototype, {
     this.rides = new Map(); this.departs = new Map(); this.exitAt = -1e9; this.exitT = null;
     this.out = { car: 0, train: 0, foot: 0, bitten: 0 }; this.gFlee = new Uint8Array(this.homes); this.gCar = new Uint8Array(this.homes);
     for (let g = 0; g < this.homes; g++) this.gCar[g] = this.r() * 100 < this.o.cars * (this.gPeople[g].length > 1 ? 1.2 : .8) ? 1 : 0;
-    this.stations = w.d.stations.map(s => ({ name: s.name.replace(/^Nice - CP$/, 'Nice CP'), x: s.x, y: s.y, node: w.nodeAt(s.x, s.y), wait: [], last: -1e9, shut: false, left: 0, main: /Augustin|Ville|Riquier|Michel|Ariane/.test(s.name) }));      // the others are on the small Chemins de fer de Provence line
+    this.stations = w.d.stations.map(s => ({ name: s.name.replace(/^Nice - CP$/, 'Nice CP'), x: s.x, y: s.y, node: w.nodeAt(s.x, s.y), wait: [], last: -1e9, shut: false, left: 0, main: w.place.main.test(s.name) }));      // the others are on the small Chemins de fer de Provence line
   },
   hasCar(i) { return this.grp[i] >= 0 ? this.gCar[this.grp[i]] === 1 : this.fate[i] * 100 < this.o.cars; },
 
@@ -229,7 +229,7 @@ Object.assign(Z.Sim.prototype, {
     if (this.w.open(x, y)) { this.x[i] = x; this.y[i] = y; }
     this.mode[i] = PLATFORM; this.wait[i] = this.t; s.wait.push(i); this.note(i, `Waits for a train at ${s.name}`);
   },
-  /* The army closes every way out of Nice: nobody drives or walks across, in either direction. Who is already on a bridge gets over. The Var bridges are
+  /* The army closes every way out of the region: nobody drives or walks across, in either direction. Who is already on a bridge gets over. The Var bridges are
      sealed for good; the barricades on land are held by soldiers and can fall to zombies like any other. */
   closeVar() {
     const w = this.w, named = []; w.shutVar(true); this.army = []; for (const l of w.shutL) { this.sealed[l] = 1; for (const c of this.lane[l]) c.past = true; }
@@ -243,7 +243,7 @@ Object.assign(Z.Sim.prototype, {
     }
     this.exitT = null; this.due.fill(0); this.detour.clear();
     for (const i of this.street) if (this.state[i] <= BITTEN && this.dest[i] === GATE && this.diaries.has(i)) this.note(i, 'Hears that every road out of the city is closed');
-    const b = this.army[0]; this.log('alert', 'The army closes every road out of Nice: the Var bridges, the A8, the road to the Mercantour, the roads to Villefranche and all the others', b && b.x, b && b.y);
+    const b = this.army[0]; this.log('alert', `The army closes every road out ${w.place.closed ? 'of Nice: ' + w.place.closed : 'of the region'}`, b && b.x, b && b.y);
   },
   trains() {                          // once a minute
     const m = this.t / 60;

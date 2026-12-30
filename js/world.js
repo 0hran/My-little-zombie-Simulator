@@ -1,4 +1,4 @@
-/* The map of Nice for the simulation: decodes data/nice.json, and answers "where am I, which way do I go".
+/* The map of one region for the simulation: decodes its file in data/, and answers "where am I, which way do I go".
    - Walking: a graph of street nodes, cut into districts. A route is a table per district (from anywhere to the
      district) plus a table per destination inside its own district, made when first needed.
    - Driving: links between junctions, each with a length, lanes and a flow.
@@ -6,6 +6,7 @@
      walkable ground. It can be moved anywhere. */
 (function (root) {
 'use strict';
+const PLACES = typeof module !== 'undefined' && module.exports ? require('./places.js') : root.ZPlaces;
 const GATE = -2, NONE = Object.freeze([]), HALF = 500, SNAP = 24;
 /* by road class: width in metres, lanes each way, cars per hour and lane, km/h, extra walking cost */
 const ROAD = [[22, 3, 1800, 80, 1], [16, 2, 1700, 65, 1], [14, 2, 800, 42, 1.25], [11, 1, 850, 38, 1.2], [9, 1, 700, 34, 1], [7, 1, 550, 28, 1], [7, 1, 500, 26, 1], [6, 1, 350, 16, 1], [4, 1, 200, 12, 1], [6], [2.6], [2.6], [8]];
@@ -17,11 +18,17 @@ class World {
     const d = this.d = this.decode(raw);
     [this.x0, this.y0, this.x1, this.y1] = d.zone;
     this.NX = Math.ceil((this.x1 - this.x0) / SNAP) + 1; this.NY = Math.ceil((this.y1 - this.y0) / SNAP) + 1;
+    const place = this.place = PLACES[raw.region || 'nice'];
     this.relief(raw.relief); this.streets(raw); this.districts(); this.roads(raw); this.doorsteps(); this.crossings(raw);
     this.tables = new Map(); this.locals = new Map(); this.carTables = new Map(); this.full = new Set();
     this.hills = this.R ? this.hilltops() : [];
     if (this.R) for (const t of [...d.rail, ...d.tram]) if (t.z) { const n = t.z.length, g = t.z.map((_, i) => this.alt(t.p[2 * i], t.p[2 * i + 1])); this.level(g, t.z, t.z.map((_, i) => i && i < n - 1 ? [i, i - 1, i + 1] : [i])); }
-    this.SQ = 128; this.SQN = 128 * 160; this.setStage(0, 40); if (this.setTowns) this.setTowns(); if (this.setLines) this.setLines();
+    this.SQ = 192; this.SQN = 192 * 200; this.setStage(0, 40);
+    this.areas = place.areas.length ? place.areas : (raw.communes || []).map(c => c.slice(0, 3)); this.named = place.named || this.areas; this.boats = raw.boats || [];
+    this.starts = place.starts.map(([id, label, x, y, at]) => {      // where an outbreak can begin: a point, a station or the middle of a commune
+      if (typeof x === 'number') return { id, label, x, y, at }; const [k, name] = x.split(':'), l = k === 'station' ? d.stations.map(s => [s.name, s.x, s.y]) : this.areas, q = l.find(q => q[0] === name) || [name, 0, 0]; return { id, label, x: q[1], y: q[2], at: k === 'station' ? `at the station ${name}` : `in ${name}` };
+    });
+    if (this.setTowns) this.setTowns(); if (this.setLines) this.setLines();
   }
   decode(raw) {
     const abs = (r, ox = 0, oy = 0) => { const a = new Array(r.length); let x = ox, y = oy; for (let i = 0; i < r.length; i += 2) { a[i] = (x += r[i]) / 10; a[i + 1] = (y += r[i + 1]) / 10; } return a; };

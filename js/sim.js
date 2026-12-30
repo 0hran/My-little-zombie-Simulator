@@ -11,7 +11,7 @@
 const HUMAN = 0, BITTEN = 1, ZOMBIE = 2, DEAD = 3;
 const INSIDE = 0, STREET = 1, AWAY = 2, VEHICLE = 3;
 const TRAVEL = 0, LINGER = 1, FLEE = 2, DOWN = 3, WANDER = 4, CHASE = 5, PATROL = 6, ROAM = 7, LOOK = 8, WORK = 9, PLATFORM = 10, MAN = 11;
-const DAY = 86400, GATE = -2, GROUND = 4, SQ = 128, SQN = SQ * 160;      // GROUND: a zombie lying in the street, see command.js; SQ: squares of 192 m side by side
+const DAY = 86400, GATE = -2, GROUND = 4, SQ = 192, SQN = SQ * 200;      // GROUND: a zombie lying in the street, see command.js; SQ: squares of 192 m side by side
 /* What a person can decide once they know. 0 = still living their normal day. */
 const ROUTINE = 0, HOME = 1, HIDE = 2, BARRICADE = 3, ESCAPE = 4, FIGHT = 5, WARN = 6, ISOLATE = 7, CONCEAL = 8, BLOCK = 9, GUARD = 10, HILL = 11;
 const CHOICES = ['Normal day', 'Hide at home', 'Hide nearby', 'Barricade at home', 'Flee the city', 'Fight', 'Warn others', 'Reveal the bite, hide alone', 'Hide the bite among people', 'Block a street', 'Join the militia', 'Take refuge on a hill'];
@@ -107,14 +107,15 @@ class Sim {
     this.walls = []; this.cutAt = new Uint8Array(this.w.n); this.wallNear = new Uint8Array(512 * 512); this.wallMap = new Map(); // street barricades: a site from the map plus strength s, 0..100
     this.zInAll = 0; this.lastZ = 0;
     this.food = { trips: 0, bargains: 0, thefts: 0, caught: 0 };
+    this.reg = null; this.leavers = []; this.foreign = false;      // reg: the other regions, see regions.js; leavers: bitten people who got out
     this.populate();
     this.record();
   }
   /* ---------------- how it begins ---------------- */
-  places() { const s = this.stations.find(q => /Ville|Thiers/.test(q.name)) || this.stations[0]; return { massena: [0, 0, 'on Place Masséna'], station: [s.x, s.y, `at the station ${s.name}`], airport: [-4850, -3500, 'at the airport'] }; }
+  places() { return Object.fromEntries(this.w.starts.map(q => [q.id, [q.x, q.y, q.at]])); }
   begin(where) {                      // the person nearest to the place falls ill there
     const at = this.places()[where]; let best = -1, bd = Infinity;
-    if (!at) { const b = this.o.origin, l = b >= 0 ? this.inside[b].filter(i => this.state[i] === HUMAN) : [], m = b >= 0 ? this.flats[b].flatMap(g => this.gPeople[g]).filter(i => this.state[i] === HUMAN && this.loc[i] !== AWAY) : []; return l.length ? this.infect(l[0]) : m.length ? this.infect(m[0]) : this.begin('massena'); }
+    if (!at) { const b = this.o.origin, l = b >= 0 ? this.inside[b].filter(i => this.state[i] === HUMAN) : [], m = b >= 0 ? this.flats[b].flatMap(g => this.gPeople[g]).filter(i => this.state[i] === HUMAN && this.loc[i] !== AWAY) : []; return l.length ? this.infect(l[0]) : m.length ? this.infect(m[0]) : this.begin(this.w.starts[0].id); }
     for (let i = 0; i < this.people; i++) if (this.state[i] === HUMAN && (this.loc[i] === STREET || this.loc[i] === INSIDE)) { const d = (this.x[i] - at[0]) ** 2 + (this.y[i] - at[1]) ** 2 + (this.loc[i] === INSIDE ? 22500 : 0) + (this.loc[i] === STREET && this.w.nz[this.node[i]] ? 40000 : 0); if (d < bd) { bd = d; best = i; } }
     if (bd > 9e4) for (let i = this.people - 1; i >= 0; i--) if (this.state[i] === HUMAN && this.loc[i] === AWAY) { best = i; break; }      // nobody about: someone arrives
     if (this.loc[best] !== STREET) { const n = this.w.nodeAt(at[0], at[1]); this.goOut(best, n, this.w.nx[n], this.w.ny[n]); }
@@ -242,7 +243,7 @@ class Sim {
   }
   wind(i) { return (20 + this.cardio[i]) * (.4 + .006 * this.energy[i]); }                        // seconds of sprint
   sprint(i) { return (2.3 + this.cardio[i] * .012) * (.7 + .003 * this.energy[i]); }              // m/s
-  log(type, text, x, y) { this.events.push({ t: this.t, type, text, x, y }); if (this.posts) this.news1(type, text, x, y); }
+  log(type, text, x, y) { if (this.quiet) return; this.events.push({ t: this.t, type, text, x, y }); if (this.posts) this.news1(type, text, x, y); }
   once(key, type, text, x, y) { if (!this.marks.has(key)) { this.marks.add(key); this.log(type, text, x, y); } }
   track(i, on) { if (on) { if (!this.diaries.has(i)) { this.diaries.set(i, []); this.note(i, `Tracking starts. ${this.where(i)}`); } } else this.diaries.delete(i); }
   note(i, text) { const d = this.diaries.get(i); if (d) { d.push({ t: this.t, text }); if (d.length > 300) d.splice(1, 1); } }
@@ -364,6 +365,7 @@ class Sim {
   goAway(i) {
     this.leave(i); this.loc[i] = AWAY; this.leg[i] = null;
     if (this.aware[i] && this.state[i] <= BITTEN) {
+      if (this.state[i] === BITTEN && this.kind[i] < 3) this.leavers.push([this.x[i], this.y[i], this.way[i], this.turnAt[i]]);
       this.witnesses++; const w = this.way[i]; this.out[w === 1 ? 'car' : w === 2 ? 'train' : 'foot']++;
       if (this.state[i] === BITTEN) { this.out.bitten++; this.once('leak', 'alert', 'A bitten person gets out of the city'); }
     }
@@ -815,7 +817,7 @@ class Sim {
   *pass(idle) {                       // many minutes in one go; the clock, meals, shops and decay go on as usual
     const dt = idle === 2 && this.t % 3600 === 0 ? 3600 : 300;
     this.coarseDt = dt; this.lastCoarse = this.t;
-    if (idle === 2) { if (this.t && this.t % DAY === 0) this.daily(); this.night = this.darkness(); if (this.t % 3600 === 0) { yield* this.coarseBits(600); if (this.o.feud) this.brawl(60); } this.t += dt; }
+    if (idle === 2) { if (this.reg && this.t % 600 === 0) this.reg.tick(this); if (this.t && this.t % DAY === 0) this.daily(); this.night = this.darkness(); if (this.t % 3600 === 0) { yield* this.coarseBits(600); if (this.o.feud) this.brawl(60); } this.t += dt; }
     else {
       for (let k = 0; k < 5; k++) { this.minute(); for (let c = 0; c < 12; c++) this.moveCars(5); this.t += 60; }
       this.t -= 300; yield* this.coarseBits(300); this.t += 300;
@@ -825,6 +827,7 @@ class Sim {
   minute() {
     if (this.t === this.o.startAt && this.o.start !== 'none' && this.zero < 0) this.begin(this.o.start);
     if (this.guards.size) this.crews(); if (this.t % 600 === 0 && this.marks.has('police')) this.command();
+    if (this.reg && this.t % 600 === 0) this.reg.tick(this);
     const t = this.t, m = t / 60, q = this.queue.get(m); this.night = this.darkness(); this.transport();
     if (t % 300 === 0 && this.count[ZOMBIE]) this.hum(); if (t % 300 === 0 || (this.cars && (this.focus || this.hot()))) this.backdrop();
     if (t % 3600 === 0) for (const b of this.walls.slice()) if (b.s < 10 && t - b.t >= 1800) { b.s = -1; this.dropWall(b); }
@@ -846,19 +849,20 @@ class Sim {
       if (this.errand[i] === 2 && this.loc[i] === STREET) continue;
       this.shoppers[k] = this.shoppers[this.shoppers.length - 1]; this.shoppers.pop();
     }
-    if (!this.panic && this.bites >= this.o.alarm * this.o.density / 100 && this.bites) { this.log('alert', `${this.bites.toLocaleString('en')} people bitten: now the whole city knows`); this.alarm(); }
+    if (!this.panic && this.bites >= this.o.alarm * (this.warnedBy ? .1 : 1) * this.o.density / 100 && this.bites) { this.log('alert', `${this.bites.toLocaleString('en')} people bitten: now the whole city knows`); this.alarm(); }
     if (this.o.army && !this.army && this.bites >= this.o.army * this.o.density / 100) { this.closeVar(); if (!this.teams) this.deploy(); }
     if (this.teams) this.army1(); this.frontier(); this.threshold(); this.bulletin(); if (this.t % 600 === 0) { this.census(); this.settleDown(); }
     if (t < this.panicAt + 2800) for (let i = 0; i < this.people; i++) if (this.wake[i] <= t) { this.wake[i] = Infinity; this.warned(i); }
     if (t >= this.sealAt) this.once('seal', 'alert', 'Cordon closed, nobody comes in');
-    if (t >= this.policeAt && !this.marks.has('police') && this.cops) {
+    if (t >= this.policeAt && !this.marks.has('police') && this.cops) this.policeIn();
+  }
+  policeIn() {
       const men = this.cops; this.once('police', 'police', `${men.toLocaleString('en')} police officers go in`);
       const gates = Array.from({ length: Math.ceil(men / 6) }, () => { const s = this.pick(this.noises) || { x: 0, y: 0 }, a = this.r() * 6.283, d = 250 + this.r() * 700; return this.w.nodeAt(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d); });
       for (let i = this.people; i < this.people + this.cops; i++) {
         const g = gates[(i - this.people) / 6 | 0];
         this.goOut(i, g, this.w.nx[g], this.w.ny[g]); this.mode[i] = PATROL; this.aware[i] = 1; this.dest[i] = -1;
       }
-    }
   }
 
   alarm() {                           // everybody hears of it within 45 minutes; the police come after 15
@@ -1035,7 +1039,7 @@ class Sim {
   }
   /* ---- who may climb over ---- */
   lets(i, b, x = this.x[i], y = this.y[i]) {
-    if (b.sealed) return false; if (this.kind[i] >= 3) return true; if (b.ring && b.keep) return false; if (b.fort !== undefined && this.homeTown[i] === b.fort) return !(b.wise && this.choice[i] === ISOLATE); if (b.fort !== undefined && this.homeTown[i] !== b.fort && b.keep) return false;
+    if (b.boat) return !this.army && !(b.sick > this.t); if (b.sealed) return false; if (this.kind[i] >= 3) return true; if (b.ring && b.keep) return false; if (b.fort !== undefined && this.homeTown[i] === b.fort) return !(b.wise && this.choice[i] === ISOLATE); if (b.fort !== undefined && this.homeTown[i] !== b.fort && b.keep) return false;
     if (this.choice[i] === GUARD || b.hold === undefined || !b.keep) return true;
     if (((x - b.x) * b.ux + (y - b.y) * b.uy > 0) === (b.hold === b.to)) return true;                       // whoever is inside may leave
     return !b.shut && !(b.wise && this.choice[i] === ISOLATE);                          // low trust: nobody gets in; otherwise all but a visible bite
@@ -1044,7 +1048,7 @@ class Sim {
     const w = this.w, t = this.t, n = this.nodeNear(i), dn = this.destNode(this.dest[i]); this.node[i] = this.next[i] = n; this.detour.delete(i);
     if (t - this.refT[i] > 3600) this.refN[i] = 0; else if (t - this.refT[i] < 20 && this.mode[i] !== TRAVEL) return;
     this.refT[i] = t; this.refusals++; this.trust[i] = this.clamp(this.trust[i] - 2);
-    this.note(i, b.sealed ? 'The army lets nobody over the bridge' : b.ring ? 'The army lets nobody out of the city' : b.fort !== undefined ? 'The soldiers let nobody into the town' : b.shut ? 'Is not let over a barricade: the people there trust nobody' : 'Is not let over a barricade because of the bite'); this.once('refused', 'home', `People are turned away at a street barricade ${this.place2(b)}`, b.x, b.y);
+    this.note(i, b.boat ? 'The boats no longer run' : b.sealed ? 'The army lets nobody over the bridge' : b.ring ? 'The army lets nobody out of the city' : b.fort !== undefined ? 'The soldiers let nobody into the town' : b.shut ? 'Is not let over a barricade: the people there trust nobody' : 'Is not let over a barricade because of the bite'); this.once('refused', 'home', `People are turned away at a street barricade ${this.place2(b)}`, b.x, b.y);
     if (this.mode[i] !== TRAVEL) return;
     const on = new Set(); if (this.refN[i]++ < 3) for (let v = n, k = 0; k < 60; k++) { const m = w.step(v, dn); if (m === v || m < 0) break; if (k) on.add(m); v = m; if (dn === GATE ? w.isGate[v] : v === dn) break; }
     const from = new Map([[n, -1]]), q = [n]; let end = -1, door = -1;
@@ -1916,5 +1920,5 @@ const CATCH = .03;                     // coarse level: chance per second and zo
 
 const World = (typeof module !== 'undefined' && module.exports ? require('./world.js') : root.ZWorld).World;
 const api = { World, Sim, DEFAULTS, DAY, HUMAN, BITTEN, ZOMBIE, DEAD, INSIDE, STREET, AWAY, TRAVEL, LINGER, FLEE, DOWN, WANDER, CHASE, PATROL, ROAM, LOOK, WORK, BLOCK, PLATFORM, MAN, GUARD, ESCAPE, HIDE, GATE, VEHICLE, CHOICES, FACTS, BITE, SOUND, CROWD, FOODWAYS, ROAD: (typeof module !== 'undefined' && module.exports ? require('./world.js') : root.ZWorld).ROAD };
-if (typeof module !== 'undefined' && module.exports) { module.exports = api; require('./traffic.js'); require('./transit.js'); require('./army.js'); require('./command.js'); } else root.ZSim = api;
+if (typeof module !== 'undefined' && module.exports) { module.exports = api; require('./traffic.js'); require('./transit.js'); require('./army.js'); require('./command.js'); require('./regions.js'); } else root.ZSim = api;
 })(typeof self !== 'undefined' ? self : this);

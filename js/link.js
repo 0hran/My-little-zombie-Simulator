@@ -20,7 +20,7 @@ class Mirror {                         // looks like the engine to the views, bu
       for (let q = 0, a = 0, b = 0; q < n; q++) { const i = S[q] = I[q]; x[i] = P[a++]; y[i] = P[a++]; px[i] = P[a++]; py[i] = P[a++]; ups[i] = P[a++]; head[i] = P[a++]; state[i] = U[b++]; mode[i] = U[b++]; aware[i] = U[b++]; fine[i] = U[b++]; loc[i] = Z.STREET; }
       back.push(I.buffer, P.buffer, U.buffer);
       for (const [i, a, b, c, d, e, h, s, l, k, g] of m.watch) { x[i] = a; y[i] = b; px[i] = c; py[i] = d; ups[i] = e; head[i] = h; state[i] = s; loc[i] = l; this.bld[i] = k; fine[i] = g; }
-      this.zero = m.zero; this.night = m.night;
+      this.begun = m.begun; this.foreign = m.foreign; this.zero = m.zero; this.night = m.night;
     }
     if (m.cars) {
       for (const l of this.onRoad) this.lane[l] = NONE; this.onRoad = []; let at = 0; const { n, L, R, D } = m.cars;
@@ -55,8 +55,10 @@ class Link {
     if (this.worker) { this.worker.onmessage = e => this.hear(e.data); this.worker.onerror = e => { console.error('Simulation: ' + e.message); this.pending = false; }; this.worker.postMessage({ k: 'world', data }, [data]); }
     else { this.host = new ZHost(m => this.hear(m), true); this.host.on({ k: 'world', world: this.world }); }
   }
+  /* Another region: its map goes to the engine, which then either starts afresh or takes the outbreak along. */
+  go(world, data, opts, move) { this.world = world; if (this.worker) this.worker.postMessage({ k: 'world', data }, [data]); else this.host.on({ k: 'world', world }); this.start(opts, false, move); }
   send(m) { const move = this.back; this.back = []; if (move.length) m.back = move; if (this.worker) this.worker.postMessage(m, move); else this.host.on(m); }
-  start(opts, resume) { this.run++; this.pending = false; this.wait.clear(); this.send({ k: 'new', run: this.run, opts, resume, ...this.asks() }); }
+  start(opts, resume, move) { this.run++; this.pending = false; this.wait.clear(); this.send({ k: 'new', run: this.run, opts, resume, move, ...this.asks() }); }
   step(m) { this.pending = true; this.send({ k: 'step', ...m, ...this.asks() }); }
   call(f, ...a) { return new Promise(ok => { this.wait.set(++this.id, ok); this.send({ k: 'do', id: this.id, f, a, ...this.asks() }); }); }
   hear(m) {

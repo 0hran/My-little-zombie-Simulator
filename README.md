@@ -1,7 +1,8 @@
 # My little zombie simulator
 
-A zombie outbreak in the whole city of Nice, over up to a year, on real streets and buildings.
-A 2D map shows the city; a 3D street view shows one square kilometre of it. Click the map (or use "Switch to…") to move the 3D view, for example from Masséna to Garibaldi or Gambetta. Before it starts you choose where: Place Masséna, the train station, the airport, or one person you pick.
+A zombie outbreak on the French Riviera, over up to a year, on real streets and buildings.
+Four regions: Nice, Cannes with the Lérins Islands, Grasse and its hinterland, Monaco with Menton. One is simulated person by person; the others only as numbers.
+A 2D map shows the city; a 3D street view shows one square kilometre of it. Click the map (or use "Switch to…") to move the 3D view, for example from Masséna to Garibaldi or Gambetta. Before it starts you choose the region and the place, for example Place Masséna or Monaco station, or one person you pick.
 
 ## Run it
 
@@ -82,7 +83,10 @@ Nothing is scripted after the first person gets the virus. The outcome comes fro
 - **Countermeasures:** one window warns the city, sets a curfew, closes roads, stops trains and trams, drops food, calls in police or soldiers, lets them shoot, and sends soldiers to an area or to a street to block. Doing nothing is fine too.
 - **Barricade on request:** when you ask a person to block a street, you choose the street on the map or in 3D.
 - **News feed:** short messages about measures, the outbreak, what people know, curfew and barricades. The accounts are invented.
-- **The towns around:** 21 towns up to Levens, Carros, Saint-Laurent-du-Var and Saint-Jean-Cap-Ferrat are on the map. Only Nice is shown and simulated at first. From the second day you can add them one by one: a town fits once enough people and zombies are dead or gone, so that the map never holds more of them than Nice did at the start (commuters and visitors included). Its streets are blocked at once and soldiers (2 % of its people, a guess) man them; its people start to live once someone infected gets near.
+- **Regions:** the outbreak can start in any region, and you can go to another one at any time. The region you leave becomes a few numbers (healthy, bitten, zombies, dead); the one you enter is filled with people again, with as many zombies as its numbers say, at random where they are likely to be: near the station or the side the infection came from, or where most of them were when you left. Individuals are not kept. In regions out of view the numbers move every ten minutes; their rates (top of `js/regions.js`) are fitted to detailed runs in Nice and are approximations. Runs differ widely, so expect the right order of magnitude, not the right number. Bitten people carry the infection to a neighbour by train, by car or on foot, and zombies near the edge wander over; how often is a guess. The feed tells what happens elsewhere.
+- **People per region** on an ordinary day, visitors included: Nice about 417,000, Cannes 394,000, Monaco and Menton 182,000, Grasse 171,000. The share of flats lived in is set so that these roughly match the real populations; commuters and visitors are guesses. The high valleys to the north are left out.
+- **Boats** link Cannes, Sainte-Marguerite and Saint-Honorat until the army closes the region. Zombies do not take them. In the simulation people follow the line on foot, so a crossing takes longer than by boat.
+- **The towns around Nice:** 21 towns up to Levens, Carros, Saint-Laurent-du-Var and Saint-Jean-Cap-Ferrat are on the map. Only Nice is shown and simulated at first. From the second day you can add them one by one: a town fits once enough people and zombies are dead or gone, so that the map never holds more of them than Nice did at the start (commuters and visitors included). Its streets are blocked at once and soldiers (2 % of its people, a guess) man them; its people start to live once someone infected gets near.
 - **Empty buildings** are grey, on the map and in 3D. The "Living people map" shows from far how many people are alive in each square of 96 m, and closer up the people and the buildings with someone alive inside.
 - **Saving:** the run is kept in the browser every few minutes and comes back, paused, when the page is opened again. Most settings change without starting over; those marked "next run" do not.
 - **Police** go in 15 minutes after the alarm and hunt zombies. When there are more than three zombies per officer (adjustable), they stop hunting, go to the areas with most safe people indoors, and block and man the streets around them.
@@ -96,19 +100,22 @@ All rates are in `js/sim.js` and `js/traffic.js`.
 | Path | Role |
 |---|---|
 | `js/world.js` | the map: walking routes, roads, the area shown in 3D |
+| `js/places.js` | the four regions: starting places, neighbours, numbers of people |
 | `js/sim.js` | the engine, no graphics |
+| `js/regions.js` | the regions out of view as numbers, and going from one to another |
 | `js/traffic.js` | cars, trains and the flight from the city |
 | `js/view3d.js`, `js/map2d.js`, `js/app.js` | 3D view, 2D map, interface |
 | `js/worker.js`, `js/host.js`, `js/link.js` | the engine on a core of its own, and what passes between it and the page. Without workers (or with `#one-core` in the address) it runs inside the page |
-| `tools/fetch_map.py`, `tools/fetch_shops.py`, `tools/build_map.py` | download the map and build `data/nice.json` |
+| `tools/fetch_map.py`, `tools/fetch_shops.py`, `tools/build_map.py` | download the map and build a file in `data/`; for the other regions add `cannes`, `grasse` or `menton` as last argument (`tools/regions.py`) |
 | `js/transit.js` | trams and trains |
 | `tools/fetch_lines.py`, `tools/build_lines.py` | add the tram and train lines to `data/nice.json` |
 | `tools/build_relief.py` | add the ground heights to `data/nice.json` |
 | `js/army.js` | soldiers: contaminated areas, their perimeter, who goes where |
 | `js/command.js` | countermeasures, guns, closed roads, towns, news feed, saving |
 | `tests/check.js`, `tests/run.js` | consistency checks; a run in the terminal |
+| `tests/regions.js` | the other regions, and going from one to another |
 | `tests/compare.js` | detailed level against coarse level |
 
-To move elsewhere, change the centre and boxes at the top of both scripts in `tools/`. Some names in the engine and labels on the map are specific to Masséna.
+To add a region, add it to `tools/regions.py` and `js/places.js`.
 
 Map data © OpenStreetMap contributors, ODbL. Relief: EU-DEM, © European Union, Copernicus Land Monitoring Service, through the Terrain Tiles on AWS. Three.js is MIT licensed.

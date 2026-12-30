@@ -27,18 +27,21 @@ class Host {
     const q = await base(o => o.get('last')); if (q && q.sign === this.sign()) { try { return this.begin({ ...m, opts: q.run.o0 }, q.run); } catch (e) { console.error(e); } } this.begin(m);
   }
   keep() {                            // now and then, and when the page asks
-    const s = this.s; if (!s || s.zero < 0 || s.t === this.keptT) return; this.keptT = s.t; this.keptAt = now(); base(o => o.put({ sign: this.sign(), run: s.save() }, 'last'));
+    const s = this.s; if (!s || !this.begun() || s.t === this.keptT) return; this.keptT = s.t; this.keptAt = now(); base(o => o.put(this.w.place.id, 'where') && o.put({ sign: this.sign(), region: this.w.place.id, run: s.save() }, 'last'));
   }
+  begun() { return this.s.zero >= 0 || this.s.reg.begun; }
   do_keep() { this.keep(); }
   do_order(what, x, y) { return this.s.order(what, x, y); }
   do_build(i, x, y) { return this.s.build(i, x, y); }
   do_apply(o) { return this.s.apply(o); }
   begin(m, old) {
     if (this.w.stage.x || this.w.stage.y !== 40) this.w.setStage(0, 40);
-    const s = this.s = new Z.Sim(this.w, m.opts); const resumed = !!old && s.load(old),  nB = this.w.d.buildings.length;
+    const reg = m.move && this.s ? this.s.reg : null, was = this.s; if (reg) { was.finish(); reg.fold(was); }      // another region: the one left behind becomes a few numbers
+    const s = this.s = new Z.Sim(this.w, { ...m.opts, ...this.w.place.opts, ...(reg ? { density: was.o.density, seed: was.o.seed } : null) }); const resumed = !!old && s.load(old), nB = this.w.d.buildings.length;
     this.run = m.run; this.acc = 0; this.sent = 0; this.told = 0; this.nh = this.ne = this.np = 0; this.lastT = -1; this.carsAt = -1e9; this.coarse = -1; this.noise = this.wreck = this.army = this.lyV = undefined; this.keptT = resumed ? s.t : -1; this.keptAt = now();
+    if (reg) reg.move(s); else if (!s.reg) new Z.Regions(s).attach(s); else s.reg.sim = s;
     this.lived = null; this.live = new Float32Array(nB); this.ill = new Float32Array(nB);
-    this.post({ k: 'ready', run: this.run, st: { resumed, N: s.N, people: s.people, residents: s.residents, end: s.end, o: s.o, name: s.name, kind: s.kind.slice(), home: s.home.slice(), homeUnit: s.homeUnit.slice(), shelfMax: s.shelfMax.slice(), larders: s.larders, caps: s.caps, jamGap: s.jamGap,
+    this.post({ k: 'ready', run: this.run, st: { resumed, moved: !!reg, N: s.N, people: s.people, residents: s.residents, end: s.end, o: s.o, name: s.name, kind: s.kind.slice(), home: s.home.slice(), homeUnit: s.homeUnit.slice(), shelfMax: s.shelfMax.slice(), larders: s.larders, caps: s.caps, jamGap: s.jamGap,
       stations: s.stations.map(q => ({ name: q.name, x: q.x, y: q.y, main: q.main })) } }, []);
     this.reply({ k: 'step' }, true);
   }
@@ -49,7 +52,7 @@ class Host {
   do_track(i, on) { this.s.track(i, on); }
   do_choose(i, c) { this.s.way[i] = 0; this.s.choose(i, c, true); }
   do_begin(where) { return this.s.begin(where) ? this.first() : false; }
-  do_infect(i) { const s = this.s, first = s.zero < 0; if (!s.infect(i)) return false; s.track(i, true); return first ? this.first() : 'more'; }
+  do_infect(i) { const s = this.s, first = !this.begun(); if (!s.infect(i)) return false; s.track(i, true); return first ? this.first() : 'more'; }
   first() {                            // the outbreak has a patient zero: track them, and three people nearby to start with
     const s = this.s, z = s.zero, near = []; s.track(z, true);
     for (let i = 0; i < s.residents; i++) if (i !== z && s.kind[i] === 0 && s.state[i] === 0 && s.loc[i] !== Z.AWAY && Math.hypot(s.x[i] - s.x[z], s.y[i] - s.y[z]) < 400) near.push(i);
@@ -105,7 +108,7 @@ class Host {
     m.watch = [...w].map(i => [i, s.x[i], s.y[i], s.px[i], s.py[i], s.loc[i] === Z.STREET ? s.up(i) : 0, s.head[i], s.state[i], s.loc[i], s.bld[i], s.fine[i]]);
     m.shots = s.shots.filter(q => s.t - q.t < 3).map(q => ({ ...q }));
     m.trams = s.trams.map(v => [v.l, v.s0, v.s1, v.t0, v.t1, v.riders.length, v.sick ? 1 : 0]);
-    m.zero = s.zero; m.night = s.night;
+    m.begun = this.begun(); m.foreign = s.foreign; m.zero = s.zero; m.night = s.night;
     const last = s.noises[s.noises.length - 1]; if (last !== this.noise) { this.noise = last; m.noises = s.noises.slice(); }
     if (s.t >= this.carsAt + 4 || s.lastCoarse !== this.coarse || s.t < this.carsAt) {
       this.carsAt = s.t; this.coarse = s.lastCoarse; const on = s.onRoad.filter(l => s.lane[l].length); let c = 0; for (const l of on) c += s.lane[l].length;
@@ -126,10 +129,10 @@ class Host {
     if (!this.lived) { this.lived = new Uint8Array(B.length); for (const b of s.gHome) this.lived[b] = 1; } for (let i = 0; i < B.length; i++) bare[i] = s.hIn[i] ? 2 : s.zIn[i] === 0 && (all || !B[i].u || this.lived[i]) ? 1 : 0;
     const shelf = this.take(Float32Array, B.length); for (let i = 0; i < B.length; i++) shelf[i] = s.dry[i] + s.fresh[i];
     const w = m.whole = { x: this.copy(s.x), y: this.copy(s.y), state: this.copy(s.state), loc: this.copy(s.loc), bld: this.copy(s.bld), bar: this.copy(s.bar), live: this.copy(live), ill: this.copy(ill), bare, shelf };
-    m.sums = { tally: s.tally(), facts: s.facts(), deciding: s.deciding(), byHeight: s.byHeight(), traffic: s.traffic(), measures: s.measures() };
+    m.sums = { tally: s.tally(), facts: s.facts(), deciding: s.deciding(), byHeight: s.byHeight(), traffic: s.traffic(), measures: s.measures(), regions: s.reg.list(s) };
     if (s.lyV !== this.lyV) { this.lyV = s.lyV; const l = []; for (const q of s.lying.values()) l.push(...q); m.lying = l; }
     m.out = s.out; m.food = s.food; m.bodies = s.bodies.slice();
-    m.walls = s.walls.map(b => ({ x: b.x, y: b.y, ax: b.ax, ay: b.ay, bx: b.bx, by: b.by, h: b.h, s: b.s, z: b.z, d: b.d, hit: b.hit, done: b.done, army: b.army ? 1 : 0 }));
+    m.walls = s.walls.filter(b => !b.boat).map(b => ({ x: b.x, y: b.y, ax: b.ax, ay: b.ay, bx: b.bx, by: b.by, h: b.h, s: b.s, z: b.z, d: b.d, hit: b.hit, done: b.done, army: b.army ? 1 : 0 }));
     if (s.army !== this.army) { this.army = s.army; m.army = s.army; }
     const last = s.wrecks[s.wrecks.length - 1]; if (last !== this.wreck || s.wrecks.length !== this.nw) { this.wreck = last; this.nw = s.wrecks.length; m.wrecks = s.wrecks.slice(); }
     m.stations = s.stations.map(q => [q.last, q.shut, q.wait.length]);
@@ -162,5 +165,5 @@ class Host {
     return Z.CHOICES[sim.choice[i]];
   }
 }
-root.ZHost = Host;
+Host.base = base; root.ZHost = Host;
 })(self);
