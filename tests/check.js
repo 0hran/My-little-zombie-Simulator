@@ -1,28 +1,47 @@
-// node tests/check.js [seeds...]: runs a few hours per seed and checks that the books balance
+// node tests/check.js [seeds...]: checks that the books balance, in both levels of detail, and that key rules hold
 const fs = require('fs'), path = require('path'), assert = require('assert');
 const Z = require('../js/sim.js');
 const world = new Z.World(JSON.parse(fs.readFileSync(path.join(__dirname, '../data/massena.json'))));
-const seeds = process.argv.slice(2).map(Number); if (!seeds.length) seeds.push(1, 2, 3);
+const seeds = process.argv.slice(2).map(Number); if (!seeds.length) seeds.push(1, 2);
 function audit(s) {
-  const c = [0, 0, 0, 0];
+  const c = [0, 0, 0, 0]; let zAll = 0;
   for (let i = 0; i < s.N; i++) {
     c[s.state[i]]++;
     if (s.loc[i] === Z.STREET) assert.equal(s.street[s.slot[i]], i, 'street list');
     if (s.loc[i] === Z.INSIDE) assert.equal(s.inside[s.bld[i]][s.slot[i]], i, 'building list');
     assert(Number.isFinite(s.x[i]) && Number.isFinite(s.y[i]), 'position');
+    assert(s.energy[i] >= 0 && s.energy[i] <= 100 && s.trust[i] >= 0 && s.trust[i] <= 100 && s.carry[i] >= 0 && Number.isFinite(s.hunger[i]), 'needs');
     if (s.state[i] === Z.ZOMBIE) assert.equal(s.choice[i], 0, 'zombies make no choices');
   }
   assert.deepEqual(c, s.count, 'state counts');
-  s.inside.forEach((l, b) => assert.equal(l.filter(i => s.state[i] === Z.ZOMBIE).length, s.zIn[b], 'zombies per building'));
+  s.inside.forEach((l, b) => { const z = l.filter(i => s.state[i] === Z.ZOMBIE).length; zAll += z; assert.equal(z, s.zIn[b], 'zombies per building'); assert.equal(l.filter(i => s.state[i] === Z.HUMAN).length, s.hIn[b], 'people per building'); });
+  assert.equal(zAll, s.zInAll, 'zombies indoors');
+  for (const q of [s.pantry, s.dry, s.fresh]) for (const v of q) assert(v >= 0 && Number.isFinite(v), 'food');
 }
 for (const seed of seeds) {
-  const s = new Z.Sim(world, { seed, incubation: [.17, 1, 20][seed % 3], alert: seed % 2 === 0 });
-  while (s.t < 5.5 * 3600) { s.step(); if (s.t % 900 === 0) audit(s); }
-  if (s.street.length) {                                   // the user's own choice for someone sticks
-    const p = s.street.find(i => s.state[i] === Z.HUMAN && s.kind[i] < 3);
-    if (p !== undefined) { s.choose(p, 3, true); assert.equal(s.choice[p], 3); }
+  const s = new Z.Sim(world, { seed, incubation: [.17, 1, 20][seed % 3], alert: seed % 2 === 0, days: 12, rot: seed % 2 ? 5 : 0 });
+  s.track(s.zero, true); let k = 0;
+  while (s.step()) {                                       // the camera wanders in and out during the first hours, as a viewer's would
+    if (s.t > 8400 && s.t < 14000) { const c = s.t / 700 | 0; s.focus = c % 4 === 3 ? null : { x: (c * 97 % 500) - 250, y: (c * 61 % 400) - 200, r: 150 }; } else s.focus = null;
+    if (s.t >= k) { audit(s); k = s.t + (s.t < 40000 ? 1200 : 43200); }
   }
-  console.log(`seed ${seed} ok:`, s.count.join('/'));
+  assert(s.diaries.get(s.zero).length > 1, 'diary');
+  if (seed % 2) assert.equal(s.count[Z.ZOMBIE] > 0 && s.t - Math.max(...s.born) > 8 * Z.DAY, false, 'old zombies fall apart');
+  console.log(`seed ${seed} ok:`, s.count.join('/'), JSON.stringify(s.food), 'starved', s.starved);
 }
-const run = () => { const s = new Z.Sim(world, { seed: 5 }); while (s.t < 3 * 3600) s.step(); return JSON.stringify(s.tally()); };
+{ // sight: in front yes, behind no; not knowing = looks from a distance, knowing = runs
+  const s = new Z.Sim(world, { seed: 3, curious: 100, flee: 100 }); s.focus = { x: 0, y: 0, r: 200 };
+  const [a, z] = s.inside.flat().filter(i => i !== s.zero), n = s.w.nodeAt(0, 0), X = s.w.nx[n], Y = s.w.ny[n];
+  s.goOut(z, n, X + 18, Y); s.setState(z, Z.ZOMBIE); s.wait[z] = 1e9; s.mode[z] = Z.DOWN; s.goOut(a, n, X, Y); s.buckets();
+  assert(world.sees(X, Y, X + 18, Y), 'open square');
+  s.head[a] = 0; assert.equal(s.see(a, s.hz, 45, 5), z); s.head[a] = Math.PI; assert.equal(s.see(a, s.hz, 45, 5), -1);
+  s.head[a] = 0; s.t = 100 + a % 2; s.person(a); assert.equal(s.mode[a], Z.LOOK); assert.equal(s.aware[a], 0);
+  let near = 99; for (let k = 0; k < 24 && s.mode[a] === Z.LOOK; k++) { s.t++; s.buckets(); s.look(a); near = Math.min(near, Math.hypot(s.x[a] - s.x[z], s.y[a] - s.y[z])); }
+  assert(near > 8 && near < 18, 'keeps its distance: ' + near);
+  s.aware[a] = 1; s.choice[a] = 2; s.mode[a] = 0; s.nerve[a] = 0; s.head[a] = Math.atan2(s.y[z] - s.y[a], s.x[z] - s.x[a]); s.t += (a + s.t) % 2; s.person(a); assert.equal(s.mode[a], Z.FLEE);
+  const d0 = Math.hypot(s.x[a] - s.x[z], s.y[a] - s.y[z]); for (let k = 0; k < 8 && s.loc[a] === Z.STREET; k++) { s.t++; s.buckets(); s.person(a); }
+  if (s.loc[a] === Z.STREET) assert(Math.hypot(s.x[a] - s.x[z], s.y[a] - s.y[z]) > d0, 'runs away from it');
+  console.log('sight ok');
+}
+const run = () => { const s = new Z.Sim(world, { seed: 5, days: 1 }); while (s.step()); return JSON.stringify(s.tally()); };
 assert.equal(run(), run(), 'same seed, same day'); console.log('deterministic');

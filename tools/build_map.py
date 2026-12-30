@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turn the raw features from fetch_map.py into data/massena.json.
+"""Turn the raw features from fetch_map.py and fetch_shops.py into data/massena.json.
 
 Coordinates in the output are metres east/north of the centre of Place Masséna.
 Housing units are ESTIMATED: OSM gives footprints, heights and (sometimes) a
@@ -111,6 +111,22 @@ for g, p in local("place"):
         c = p.get("basic_category")
         shops[i]["food" if c in FOOD else "shop" if c and ("store" in c or c == "shopping") else "office"] += 1
 
+# food shops from OpenStreetMap; stock is an ESTIMATE in person-days of food, by shop type
+FOOD_STOCK = dict(supermarket=9000, convenience=1200, marketplace=1500, frozen_food=2500, bakery=150,
+                  greengrocer=350, butcher=250, cheese=200, deli=250, seafood=120, pastry=60, health_food=600,
+                  farm=300, confectionery=150, chocolate=100, pasta=150, food=300, wine=0, beverages=0)
+larder = defaultdict(list)
+with open(f"{raw}/shops.json") as fh:
+    for e in json.load(fh)["elements"]:
+        t = e["tags"]
+        kind = t.get("shop") or "marketplace"
+        c = e.get("center", e)
+        g = Point((c["lon"] - LON0) * KX, (c["lat"] - LAT0) * KY)
+        if FOOD_STOCK.get(kind) and WINDOW.contains(g):
+            i = int(tree.nearest(g))
+            if bgeo[i].distance(g) < 40:
+                larder[i].append([kind.replace("_", " "), t.get("name") or "", FOOD_STOCK[kind]])
+
 address = {}
 best = {}
 for g, p in local("address"):
@@ -166,6 +182,8 @@ for i, (g, p) in enumerate(zip(bgeo, bprops)):
         b.update(u=units, uf=per_floor, rf=res_floors)
     if shops[i]:
         b["s"] = [shops[i]["food"], shops[i]["shop"], shops[i]["office"]]
+    if larder[i]:
+        b["food"] = larder[i]
     buildings.append(b)
 built = unary_union(bgeo)
 
@@ -358,6 +376,7 @@ print("buildings", len(buildings), "in zone", len(z), Counter(b["k"] for b in z)
 print("flats", sum(b.get("u", 0) for b in z if b["k"].startswith("home")),
       "of which tagged", sum(b.get("u", 0) for b in z if b["k"] == "home"),
       "hotel rooms", sum(b.get("u", 0) for b in z if b["k"] == "hotel"))
+print("food shops in zone", sum(len(b.get("food", [])) for b in z), "stock", sum(f[2] for b in z for f in b.get("food", [])))
 print("labelled", sum("n" in b for b in z), "roofs", sum("r" in b for b in buildings))
 print("nodes", len(N), "edges", len(E), "gates", len(gates), "dropped", len(nodes) - len(N))
 print("trees", len(trees), "palms", sum(t[2] for t in trees), "art", len(artworks))

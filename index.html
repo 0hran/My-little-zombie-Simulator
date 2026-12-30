@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Zombie day in Masséna</title>
-<meta name="claude:search" content="An interactive zombie outbreak simulation set around Place Masséna in Nice, France, over one day. A 3D street view of real OpenStreetMap buildings sits beside a zoomed-out 2D infection map, with playback controls, a timeline and a panel showing the flats in each building. Each person chooses to hide, barricade, flee, fight or warn others. Dark plum interface with blue people, pink bitten and green zombies. Also: zombie simulator, epidemic city simulation.">
+<meta name="claude:search" content="An interactive zombie outbreak simulation set around Place Masséna in Nice, France, over up to a year. A 3D street view of real OpenStreetMap buildings sits beside a zoomed-out 2D infection map, with playback controls, a timeline and a panel showing the flats in each building. People have energy, fitness, trust and food, and can be tracked by name with a diary. Each person chooses to hide, barricade, flee, fight or warn others. Dark plum interface with blue people, white informed people, pink bitten and green zombies. Also: zombie simulator, epidemic city simulation.">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="style.css">
@@ -33,15 +33,16 @@
     <p class="cred">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, <a href="https://overturemaps.org">Overture Maps</a></p>
   </section>
 </main>
+<nav id="cast" class="scroll" aria-label="Tracked characters"></nav>
 <footer>
   <div class="bar">
     <button id="play" class="main">Pause</button>
-    <div class="seg" id="speeds" role="group" aria-label="Simulated time per real second">
-      <button data-s="1">Real time</button><button data-s="10">×10</button><button data-s="60" aria-pressed="true">×60</button><button data-s="300">×300</button>
+    <div class="seg" id="speeds" role="group" aria-label="Speed">
+      <button data-s="1">Real time</button><button data-s="10">×10</button><button data-s="60" aria-pressed="true">×60</button><button data-s="300">×300</button><button data-s="3600">1 h/s</button><button data-s="86400">1 day/s</button>
     </div>
-    <button id="half">Skip 30 min</button>
+    <button id="half">Skip 1 hour</button>
     <button id="nextev">Next event</button>
-    <label class="turn" for="incub">Bitten turn after <select id="incub"><option value="0.1667">10 seconds</option><option value="0.5">30 seconds</option><option value="1" selected>1 minute</option><option value="5">5 minutes</option><option value="20">20 minutes</option><option value="60">1 hour</option><option value="180">3 hours</option><option value="360">6 hours</option><option value="720">12 hours</option></select></label>
+    <label class="turn" for="incub">Bitten turn after <select id="incub"><option value="0.1667">10 seconds</option><option value="0.5">30 seconds</option><option value="1" selected>1 minute</option><option value="5">5 minutes</option><option value="20">20 minutes</option><option value="60">1 hour</option><option value="180">3 hours</option><option value="360">6 hours</option><option value="720">12 hours</option><option value="1440">1 day</option><option value="4320">3 days</option></select></label>
     <span class="grow"></span>
     <button id="tableb">Log and figures</button>
     <button id="setb">Set up</button>
@@ -55,20 +56,31 @@
     <h2>Set up the outbreak</h2>
     <p id="origin"></p>
     <label>Zombie running speed <output id="o-speed"></output><input id="speed" type="range" min="0.8" max="4" step="0.1"></label>
+    <label>Average fitness (cardio) <output id="o-cardio"></output><input id="cardio" type="range" min="10" max="90" step="1"></label>
+    <label>Average trust in strangers <output id="o-trust"></output><input id="trust" type="range" min="0" max="100" step="1"></label>
+    <label>Food at home at the start <output id="o-pantry"></output><input id="pantry" type="range" min="1" max="60" step="1"></label>
+    <label>People who know: run when they see a zombie <output id="o-flee"></output><input id="flee" type="range" min="0" max="100" step="1"></label>
+    <label>People who don’t know: go closer to look <output id="o-curious"></output><input id="curious" type="range" min="0" max="100" step="1"></label>
     <label>Police officers, if they respond <output id="o-police"></output><input id="police" type="range" min="0" max="400" step="10"></label>
     <h3>What people choose once they know</h3>
-    <div id="mix"></div>
+    <div id="mix" class="mix"></div>
+    <h3>What people do when food runs out</h3>
+    <div id="mixf" class="mix"></div>
     <label>Bitten people who isolate themselves <output id="o-iso"></output><input id="iso" type="range" min="0" max="100" step="1"></label>
     <label class="row"><input id="alert" type="checkbox"> Authorities respond: phone alert, cordon, police</label>
+    <label>Length <select id="days"><option value="1">1 day</option><option value="7">1 week</option><option value="30">1 month</option><option value="90">3 months</option><option value="365">1 year</option></select></label>
+    <label>Zombies fall apart after <select id="rot"><option value="0">never</option><option value="7">1 week</option><option value="30">1 month</option><option value="90">3 months</option><option value="180">6 months</option></select></label>
     <label>Random seed <input id="seed" type="number" min="1" max="99999"></label>
-    <div class="acts"><button type="button" id="defaults">Defaults</button><button type="button" id="cancel">Cancel</button><button class="main">Restart the day</button></div>
+    <div class="acts"><button type="button" id="defaults">Defaults</button><button type="button" id="cancel">Cancel</button><button class="main">Restart</button></div>
   </form>
 </dialog>
 <dialog id="tabled">
   <h2>What happened</h2><ol id="log"></ol>
-  <h2>Hour by hour</h2><div class="scroll"><table id="table"></table></div>
+  <h2>Food</h2><p id="foodlog"></p><h2>Figures over time</h2><div class="scroll"><table id="table"></table></div>
   <h2>How it is modelled</h2>
   <p>Building outlines, heights, streets and trees come from OpenStreetMap through Overture Maps. OpenStreetMap does not list flats, so the number per building is estimated from footprint, floors and an average flat of 62 m². Buildings with no use tag that look like housing are counted as housing. Each person who sees a zombie, hears a warning or shares a building with one weighs six choices (go home, hide, barricade, leave, fight, warn others) against their situation. People, their daily routines and how the infection behaves are invented. The ground is flat.</p>
+  <p>What the 3D camera shows, at speeds up to ×300, runs in one-second steps with sight lines and collisions. Everything else, and everything at faster speeds, runs as a simpler 2D model fitted to give similar outbreaks. So the same seed can play out differently depending on where you look.</p>
+  <p>People see 130° ahead, up to 45 m, unless a wall is in the way. Food shops come from OpenStreetMap; how much they hold is a guess by type of shop. Lorries restock them only when no zombie is near. Tap water is assumed to keep running.</p>
   <div class="acts"><button id="tclose" class="main">Close</button></div>
 </dialog>
 <script src="vendor/three.min.js"></script>

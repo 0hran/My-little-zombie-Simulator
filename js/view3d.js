@@ -159,10 +159,16 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
     const plank = (y, r) => { const g = new THREE.BoxGeometry(3.4, .34, .16); g.rotateZ(r); return g.translate(0, y, 0); };
     this.planks = new THREE.InstancedMesh(this.merge([[plank(.7, .12), 0xc98a45], [plank(1.4, -.14), 0xb87838], [plank(2.1, .08), 0xd79a55], [box(1.1, 1.2, .9, -.9, .6, .2), 0x8a5a34], [box(.9, .8, .9, .7, .4, .3), 0x6f7f96]]), new THREE.MeshLambertMaterial({ vertexColors: true }), this.d.buildings.length);
     this.planks.frustumCulled = false; this.scene.add(this.planks); this.dummy = new THREE.Object3D();
-    this.mark = new THREE.Mesh(new THREE.RingGeometry(.8, 1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd9a8 })); this.scene.add(this.mark);
+    const fan = new THREE.CircleGeometry(1, 24, -1.137, 2.274); fan.rotateX(-Math.PI / 2);      // 130 degrees, facing east
+    this.fan = new THREE.Mesh(fan, new THREE.MeshBasicMaterial({ color: 0xffd9a8, transparent: true, opacity: .3, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -20, polygonOffsetUnits: -100, side: THREE.DoubleSide })); this.scene.add(this.fan);
+    const rim = [0, 0, 0]; for (let k = 0; k <= 24; k++) { const q = -1.137 + 2.274 * k / 24; rim.push(Math.cos(q), 0, -Math.sin(q)); }
+    const edge = new THREE.BufferGeometry(); edge.setAttribute('position', new THREE.Float32BufferAttribute(rim, 3));
+    this.fan.add(new THREE.LineLoop(edge, new THREE.LineBasicMaterial({ color: 0xff7a2f, depthTest: false, transparent: true })));
+    this.tags = new Map();
+    this.mark = new THREE.Mesh(new THREE.RingGeometry(.8, 1, 32).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xffd9a8, polygonOffset: true, polygonOffsetFactor: -22, polygonOffsetUnits: -110 })); this.scene.add(this.mark);
     this.pin = new THREE.Mesh(new THREE.ConeGeometry(1.1, 2.6, 4).rotateX(Math.PI), new THREE.MeshBasicMaterial({ color: 0xff5fae })); this.scene.add(this.pin);
     const lin = h => { const c = new THREE.Color(h).convertSRGBToLinear(); return [c.r, c.g, c.b]; };
-    this.shirts = [0x4a8fe0, 0x6aa8ee, 0x3676c4, 0x8bbcf2, 0x4a8fe0].map(lin); this.pink = lin(0xf0509f); this.green = [lin(0x74c93c), lin(0x5fb12c)]; this.white = lin(0xffffff); this.dead = lin(0x5a5248);
+    this.shirts = [0x4a8fe0, 0x6aa8ee, 0x3676c4, 0x8bbcf2, 0x4a8fe0].map(lin); this.pink = lin(0xf0509f); this.green = [lin(0x74c93c), lin(0x5fb12c)]; this.white = lin(0xffffff); this.orange = lin(0xff9a3c); this.dead = lin(0x5a5248);
   }
   flashes() {
     this.rings = Array.from({ length: 16 }, () => { const m = new THREE.Mesh(new THREE.RingGeometry(.86, 1, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff5fae, transparent: true, depthWrite: false })); m.visible = false; this.scene.add(m); return m; });
@@ -179,7 +185,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
     this.planks.count = n; this.planks.instanceMatrix.needsUpdate = true;
   }
   sky(t) {
-    const h = 6 + t / 3600, K = [[6, 0x4a4468, 0x6a6a92, .3, .25], [7, 0xf0b48c, 0xffd0a0, .75, .5], [9, 0xb9dcec, 0xfff0d8, 1.15, .62], [13, 0xa9d6ee, 0xfffaf0, 1.25, .66], [18, 0xf2d3a6, 0xffd9a0, 1.05, .55], [20, 0xe0805c, 0xff9a60, .55, .42], [21, 0x3a2f55, 0x8080c0, .22, .3], [23, 0x161329, 0x8090d0, .2, .24], [29, 0x1b1830, 0x8090d0, .2, .24], [30, 0x4a4468, 0x9090b0, .3, .27]];
+    const h = 6 + t % 86400 / 3600, K = [[6, 0x4a4468, 0x6a6a92, .3, .25], [7, 0xf0b48c, 0xffd0a0, .75, .5], [9, 0xb9dcec, 0xfff0d8, 1.15, .62], [13, 0xa9d6ee, 0xfffaf0, 1.25, .66], [18, 0xf2d3a6, 0xffd9a0, 1.05, .55], [20, 0xe0805c, 0xff9a60, .55, .42], [21, 0x3a2f55, 0x8080c0, .22, .3], [23, 0x161329, 0x8090d0, .2, .24], [29, 0x1b1830, 0x8090d0, .2, .24], [30, 0x4a4468, 0x9090b0, .3, .27]];
     let k = 0; while (k < K.length - 2 && K[k + 1][0] < h) k++;
     const a = K[k], b = K[k + 1], u = Math.min(1, Math.max(0, (h - a[0]) / (b[0] - a[0]))), bg = new THREE.Color(a[1]).lerp(new THREE.Color(b[1]), u);
     this.scene.background = bg; this.scene.fog.color.copy(bg);
@@ -205,7 +211,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
     }
     return best;
   }
-  render(alpha, now) {
+  render(alpha, now, slide) {
     const s = this.sim, w = this.canvas.clientWidth, h = this.canvas.clientHeight;
     if (!s || !w || !h) return;
     const pr = Math.min(2, devicePixelRatio || 1);
@@ -235,13 +241,13 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
     };
     const paint = (C, k, c) => { C[3 * k] = c[0]; C[3 * k + 1] = c[1]; C[3 * k + 2] = c[2]; };
     for (const i of s.street) {
-      const x = s.px[i] + (s.x[i] - s.px[i]) * alpha, y = s.py[i] + (s.y[i] - s.py[i]) * alpha;
+      const a = s.fine[i] ? alpha : slide, x = s.px[i] + (s.x[i] - s.px[i]) * a, y = s.py[i] + (s.y[i] - s.py[i]) * a;
       if ((x - cx) ** 2 + (y - cy) ** 2 > far) continue;
       const dx = s.x[i] - s.px[i], dy = s.y[i] - s.py[i], moving = dx * dx + dy * dy > .01;
-      if (moving) this.yaw[i] = Math.atan2(dx, -dy);
+      if (s.fine[i] && s.state[i] !== ZSim.ZOMBIE) this.yaw[i] = s.head[i] + Math.PI / 2; else if (moving) this.yaw[i] = Math.atan2(dx, -dy);
       const up = .06 + (moving ? Math.abs(Math.sin(tau * 7 + i)) * .07 * scale : 0);
       if (s.state[i] === ZSim.ZOMBIE) { if (nz < this.max) { put(Z, nz, x, y, up, this.yaw[i] + Math.sin(tau * 3 + i) * .15); paint(ZC, nz++, this.green[i & 1]); } }
-      else if (nh < this.max) { const down = s.mode[i] === ZSim.DOWN; put(H, nh, x, y, down ? .2 : up, this.yaw[i], down); paint(HC, nh++, s.state[i] === ZSim.BITTEN ? this.pink : s.kind[i] === 3 ? this.white : this.shirts[i % 5]); }
+      else if (nh < this.max) { const down = s.mode[i] === ZSim.DOWN; put(H, nh, x, y, down ? .2 : up, this.yaw[i], down); paint(HC, nh++, s.state[i] === ZSim.BITTEN ? this.pink : s.kind[i] === 3 ? this.orange : s.aware[i] ? this.white : this.shirts[i % 5]); }
     }
     for (let k = Math.max(0, s.bodies.length - 1500); k < s.bodies.length && nz < this.max; k++) { const i = s.bodies[k]; if ((s.x[i] - cx) ** 2 + (s.y[i] - cy) ** 2 < far) { put(Z, nz, s.x[i], s.y[i], .15, i, true); paint(ZC, nz++, this.dead); } }
     this.hm.count = nh; this.zm.count = nz;
@@ -251,8 +257,24 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
     this.pin.visible = on && s.bites < 40;
     if (on) { const top = s.loc[z] === ZSim.INSIDE ? this.d.buildings[s.bld[z]].h + 4 : 2 * scale; this.pin.position.set(s.x[z], top + 2 * scale + Math.sin(tau * 3) * .4, -s.y[z]); this.pin.scale.setScalar(Math.max(.6, scale * .6)); this.pin.material.color.set(s.state[z] === ZSim.ZOMBIE ? 0x86e043 : 0xff5fae); }
     const me = this.chosen, seen = me >= 0 && s.loc[me] !== ZSim.AWAY; this.mark.visible = seen; if (seen) { this.mark.position.set(s.x[me], .4, -s.y[me]); this.mark.scale.setScalar(1.4 * scale); }
+    this.fan.visible = seen && s.loc[me] === ZSim.STREET && s.fine[me] === 1 && s.state[me] !== ZSim.DEAD; if (this.fan.visible) { this.fan.position.set(s.x[me], .35, -s.y[me]); this.fan.rotation.y = s.head[me]; this.fan.scale.setScalar(s.state[me] === ZSim.ZOMBIE ? 25 : 45); }
+    this.names(scale);
     this.rings.forEach((m, k) => { const n = s.noises[s.noises.length - 1 - k], age = n ? s.t + alpha - n.t : 99; m.visible = age < 45; if (m.visible) { m.position.set(n.x, .5, -n.y); m.scale.setScalar(1 + age * .22 * scale); m.material.opacity = 1 - age / 45; } });
     this.r.render(this.scene, this.cam);
+  }
+  names(scale) {                       // name tags over tracked people
+    const s = this.sim;
+    for (const [i, t] of this.tags) if (!s.diaries.has(i) || t.sim !== s) { this.scene.remove(t); t.material.map.dispose(); t.material.dispose(); this.tags.delete(i); }
+    for (const i of s.diaries.keys()) {
+      let t = this.tags.get(i);
+      if (!t) {
+        const c = document.createElement('canvas'); c.width = 256; c.height = 64; const g = c.getContext('2d');
+        g.font = '600 38px Barlow,system-ui,sans-serif'; const w = g.measureText(s.name[i]).width + 28; g.fillStyle = '#1c1422'; g.fillRect(128 - w / 2, 6, w, 52); g.fillStyle = '#f4ebe4'; g.textAlign = 'center'; g.fillText(s.name[i], 128, 45);
+        t = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), depthTest: false })); t.sim = s; t.renderOrder = 99; this.tags.set(i, t); this.scene.add(t);
+      }
+      t.visible = s.loc[i] !== ZSim.AWAY;
+      if (t.visible) { const d = this.cam.position.distanceTo(t.position); t.position.set(s.x[i], s.loc[i] === ZSim.INSIDE ? this.d.buildings[s.bld[i]].h + 5 : 2.6 * scale + 1, -s.y[i]); t.scale.set(d * .13, d * .0325, 1); }
+    }
   }
   person(ex, ey) {                     // the person on screen closest to a click, within 18 px
     const b = this.canvas.getBoundingClientRect(), v = new THREE.Vector3(), s = this.sim; let best = -1, bd = 18;
