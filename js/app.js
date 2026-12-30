@@ -23,7 +23,7 @@ function look(x, y, dist, now) {       // point the 3D camera somewhere, moving 
 }
 function start(from, resume) {                 // the engine makes a new city; `ready` goes on when it is there
   if (world.stage.x || world.stage.y !== 40) { world.setStage(0, 40); if (d3 && sim) d3.stage(); }
-  jump = from; chosen = ''; who = selected = cam = -1; nice = false; link.start({ ...opts }, resume);
+  jump = from; chosen = ''; who = selected = cam = -1; $('wide').hidden = true; link.start({ ...opts }, resume);
 }
 function ready(s) {
   sim = s; $('where').textContent = 'Masséna'; $('few').hidden = sim.o.density >= 100; $('few').textContent = `${Math.round(sim.o.density)}% of the population simulated`;
@@ -292,10 +292,21 @@ const visit = (x, y) => { followPerson(-1); setFollow(false); const s = world.st
 $('area').innerHTML = '<option value="">Switch to…</option>' + AREAS.map((a, i) => `<option value="${i}">${a[0]}</option>`).join('');
 $('area').onchange = e => { const a = AREAS[+e.target.value]; if (e.target.value !== '') { visit(a[1], a[2]); $('where').textContent = a[0]; } };
 $('fit').onclick = () => map.fit();
-let nice = false;                       // the viewer has said no; the button on the map stays
-const widen = async () => { nice = true; if (await link.call('order', 'region')) { map.user = false; map.region = map.whole = true; note('The map now covers the towns around Nice.'); } refresh(); extent(); };
-function extent() { const m = sim.sums.measures; $('wide').hidden = nice || !m.canWiden; $('wideb').hidden = !m.canWiden || !nice; $('fit').textContent = m.region ? 'City or region' : 'Whole city'; for (const o of $('area').options) { const a = AREAS[+o.value]; if (o.value !== '' && a.town) o.hidden = o.disabled = !m.region; } }
-$('wideb').onclick = $('widey').onclick = widen; $('widen').onclick = () => { nice = true; extent(); };
+async function addTown(t) {
+  const r = await link.call('order', 'open', t); refresh(); extent(); note(r === true ? `${world.towns[t]} is on the map.` : r === 'full' ? 'Not enough room yet.' : 'Not possible.');
+  if (r === true) { const [x, y] = world.townMid[t]; map.show(x, y, .12); link.call('keep'); }
+}
+function extent() {                    // which communes are on the map, and which would fit
+  const m = sim.sums.measures, left = world.towns.map((n, t) => t).filter(t => t && !m.open[t]).sort((a, b) => m.folk[a] - m.folk[b]), can = m.day2 && left.length > 0;
+  if (!can) $('wide').hidden = true;
+  $('wideb').hidden = !can; $('wideb').setAttribute('aria-expanded', !$('wide').hidden); $('fit').textContent = m.open.indexOf(1, 1) > 0 ? 'City or region' : 'Whole city';
+  for (const o of $('area').options) if (o.value !== '') { const a = AREAS[+o.value]; if (a.town) o.hidden = o.disabled = !m.open[a.town]; }
+  if ($('wide').hidden || $('towns').matches(':active')) return;
+  $('wider').textContent = `The map never holds more people and zombies than Nice did at the start (${num(m.folk[0])}). Room now: ${num(m.room)}.`;
+  const html = left.map(t => `<div class="do"><div><b>${world.towns[t]}</b><span>${num(m.folk[t])} people${m.folk[t] > m.room ? `, ${num(m.folk[t] - m.room)} more must die or leave` : ''}</span></div><button data-t="${t}"${m.folk[t] > m.room ? ' disabled' : ''}>Add</button></div>`).join(''); if ($('towns').dataset.of !== html) { $('towns').dataset.of = html; $('towns').innerHTML = html; }
+}
+$('towns').onclick = e => { const b = e.target.closest('button'); if (b) addTown(+b.dataset.t); };
+$('wideb').onclick = () => { $('wide').hidden = !$('wide').hidden; extent(); }; $('widen').onclick = () => { $('wide').hidden = true; extent(); };
 $('liveb').onclick = () => { map.living = !map.living; if (d3) d3.living = map.living; $('liveb').setAttribute('aria-pressed', map.living); $('livek').hidden = !map.living; if (map.living && map.sound) $('soundb').click(); shares(); };
 $('soundb').onclick = () => { map.sound = !map.sound; $('soundb').setAttribute('aria-pressed', map.sound); $('ear').hidden = !map.sound; if (map.sound && map.living) $('liveb').click(); if (map.sound) link.call('sync').then(() => { map.heard = 0; }); };
 $('zoomin').onclick = () => map.show(world.stage.x, world.stage.y, Math.min($('cv').clientWidth, $('cv').clientHeight) / 1150);
@@ -350,7 +361,7 @@ async function boot(saved) {
   if (opts.choices && opts.choices.length < Z.DEFAULTS.choices.length) delete opts.choices;
   const raw = await (await fetch('data/nice.json')).arrayBuffer(); world = new Z.World(JSON.parse(new TextDecoder().decode(raw)));
   link = new ZLink(world, { ready, step }, () => ({ ids: [who, cam], sel: selected, sound: !!map.sound })); const opened = link.open(raw);
-  for (const a of AREAS) a.town = world.town[world.nodeAt(a[1], a[2])] > 0;
+  for (const a of AREAS) a.town = world.town[world.nodeAt(a[1], a[2])];
   map = new Map2D($('cv'), world, (x, y, b) => {
     if (place(x, y)) return;
     let p = -1; if (map.k > .5) { let bd = (10 / map.k) ** 2; for (const i of sim.street) { const d = (sim.x[i] - x) ** 2 + (sim.y[i] - y) ** 2; if (d < bd) { bd = d; p = i; } } }

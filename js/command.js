@@ -47,8 +47,9 @@ Object.assign(Z.Sim.prototype, {
   setupCommand() {
     const w = this.w, B = w.d.buildings, n = w.towns.length;
     this.fire = { police: null, army: null };                      // null: they wait for the order, given when `shootAt` people are dead
-    this.wide = false; this.curfew = false; this.noRail = this.noTram = this.tramsKept = false; this.posts = []; this.postN = 0; this.fresh1 = 0; this.toldAt = 0; this.foodAt = -1e9; this.orders = []; this.orderId = 0; this.shots = []; this.lying = new Map(); this.lyN = 0; this.lyV = 0; this.lyAt = new Uint8Array(w.NX * w.NY); this.homely = new Uint8Array(this.N); this.rouseB = new Set(); this.heardAt = new Map(); this.blocked = new Map();
+    this.curfew = false; this.noRail = this.noTram = this.tramsKept = false; this.posts = []; this.postN = 0; this.fresh1 = 0; this.toldAt = 0; this.foodAt = -1e9; this.orders = []; this.orderId = 0; this.shots = []; this.lying = new Map(); this.lyN = 0; this.lyV = 0; this.lyAt = new Uint8Array(w.NX * w.NY); this.homely = new Uint8Array(this.N); this.rouseB = new Set(); this.heardAt = new Map(); this.blocked = new Map();
     this.townOn = new Uint8Array(n); this.townOn[0] = 1; this.asleepT = n > 1 ? 2 ** n - 2 : 0; this.homeTown = new Uint8Array(this.N); for (let i = 0; i < this.people; i++) if (this.home[i] >= 0) this.homeTown[i] = w.townOf[this.home[i]];
+    this.townOpen = new Uint8Array(n); this.townOpen[0] = 1; this.townFort = new Uint8Array(n); this.townFolk = new Uint32Array(n); for (let i = 0; i < this.people; i++) this.townFolk[this.homeTown[i]]++; this.roomAt = -1e9;      // open: on the map; townFolk[0]: Nice at the start, commuters and visitors included
     const zn = w.zoneNodes.length; this.deadZ = new Uint8Array(zn); this.folk0 = new Uint32Array(zn); for (let g = 0; g < this.homes; g++) this.folk0[w.zone[B[this.gHome[g]].d[0]]] += this.gPeople[g].length;
     if (!w.nearTown) {                                             // squares of 192 m within about 500 m of the houses of each town, one bit per town
       const M = w.nearTown = new Uint32Array(w.SQN), s = b => [(b.x - w.x0) / 192 | 0, (b.y - w.y0) / 192 | 0]; B.forEach((b, k) => { const t = w.townOf[k]; if (!t || !b.u) return; const [i, j] = s(b); for (let v = Math.max(0, j - 3); v <= j + 3; v++) for (let u = Math.max(0, i - 3); u <= i + 3; u++) if (u < w.SQ) M[v * w.SQ + u] |= 1 << t; });
@@ -85,7 +86,7 @@ Object.assign(Z.Sim.prototype, {
     if (what === 'curfew-on' || what === 'curfew-off') { const on = what === 'curfew-on'; if (this.curfew === on) return false; this.curfew = on; this.log('police', on ? 'Order: curfew, everyone must stay at home' : 'Order: the curfew ends'); if (on) this.goHome(); return true; }
     if (what === 'trains-stop' || what === 'trains-run') { const on = what === 'trains-stop'; if (this.noRail === on) return false; this.noRail = on; this.log('police', on ? 'Order: all trains stop' : 'Order: the trains run again'); return true; }
     if (what === 'trams-stop' || what === 'trams-run') { const on = what === 'trams-stop'; if (this.noTram === on) return false; this.noTram = on; this.tramsKept = !on; this.log('police', on ? 'Order: the trams stop running' : 'Order: the trams run again'); return true; }
-    if (what === 'region') { if (this.wide || this.t < this.second) return false; this.wide = true; this.log('mark', 'The map now covers the towns around Nice, up to Levens and Saint-Jean-Cap-Ferrat'); return true; }
+    if (what === 'open') return this.openTown(x);
     if (what === 'food') return this.airdrop(x, y);
     if (what === 'cancel') { const o = this.orders.find(o => o.id === x); if (!o) return false; this.orders.splice(this.orders.indexOf(o), 1); for (const T of this.teams || NONE) if (T.order === o.id) T.order = 0; return true; }
     if (what !== 'area' && what !== 'wall') return false;
@@ -187,15 +188,28 @@ Object.assign(Z.Sim.prototype, {
   comeOut() { for (const b of this.rouseB) for (const z of this.inside[b].slice()) if (this.state[z] === ZOMBIE && this.r() < .4) { this.stim[z] = this.t; this.zOut(z); } this.rouseB.clear(); if (this.heardAt.size > 4000) this.heardAt.clear(); },
 
   /* ---------------- the towns around Nice ---------------- */
-  /* Only Nice is simulated until the viewer extends the map, from the second day on. Then life in a town starts when someone infected comes near. The army is there first: every street is blocked and guarded. */
-  frontier() {
-    if (!this.asleepT || !this.wide) return; const w = this.w, M = w.nearTown; let bits = 0; const at = i => { bits |= M[((this.y[i] - w.y0) / 192 | 0) * w.SQ + ((this.x[i] - w.x0) / 192 | 0)]; };
-    for (const i of this.bitten) if (this.state[i] === BITTEN && this.loc[i] !== AWAY) at(i); for (const i of this.street) if (this.state[i] === ZOMBIE) at(i); for (const v of this.trams) if (v.zeds.length) for (const z of v.zeds) at(z);
-    bits &= this.asleepT; for (let t = 1; bits && t < w.towns.length; t++) if (bits & 1 << t) this.unlock(t);
+  /* Only Nice is on the map at first. From the second day the viewer can add the towns one by one, as people and zombies disappear: the map never holds
+     more of them than Nice did at the start. The army is there at once: every street is blocked and guarded. Life in the town starts when someone infected comes near. */
+  spare() {                           // how many people there is room for
+    let n = this.townFolk[0]; for (let i = 0; i < this.people; i++) if (this.townOpen[this.homeTown[i]] && this.state[i] !== DEAD && !(this.loc[i] === AWAY && this.aware[i])) n--;      // away but unaware: they come back in the evening
+    this.roomAt = this.t; return this.free = Math.max(0, n);
   },
-  unlock(t) {
-    const w = this.w, B = w.d.buildings, name = w.towns[t], [mx, my] = w.townMid[t]; this.townOn[t] = 1; this.asleepT &= ~(1 << t); let folk = 0;
-    for (let i = 0; i < this.residents; i++) if (this.homeTown[i] === t && this.state[i] <= BITTEN) { folk++; if (this.loc[i] === INSIDE) this.learn(i); }
+  openTown(t) {
+    if (!(t > 0 && t < this.townOpen.length) || this.townOpen[t]) return false; if (this.t < this.second) return 'early'; if (this.townFolk[t] > this.spare()) return 'full';
+    this.townOpen[t] = 1; this.gone = undefined; this.log('mark', `The map now covers ${this.w.towns[t]}: ${this.townFolk[t].toLocaleString('en')} people`, ...this.w.townMid[t]); this.fortify(t); this.spare(); return true;
+  },
+  frontier() {
+    let open = 0; if (this.asleepT) for (let t = 1; t < this.townOpen.length; t++) if (this.townOpen[t]) open |= 1 << t; if (!(open &= this.asleepT)) return; const w = this.w, M = w.nearTown; let bits = 0; const at = i => { bits |= M[((this.y[i] - w.y0) / 192 | 0) * w.SQ + ((this.x[i] - w.x0) / 192 | 0)]; };
+    for (const i of this.bitten) if (this.state[i] === BITTEN && this.loc[i] !== AWAY) at(i); for (const i of this.street) if (this.state[i] === ZOMBIE) at(i); for (const v of this.trams) if (v.zeds.length) for (const z of v.zeds) at(z);
+    bits &= open; for (let t = 1; bits && t < w.towns.length; t++) if (bits & 1 << t) this.unlock(t);
+  },
+  unlock(t) {                         // the infection is near: its people start to live
+    this.fortify(t); this.townOn[t] = 1; this.asleepT &= ~(1 << t); this.due.fill(0);
+    for (let i = 0; i < this.residents; i++) if (this.homeTown[i] === t && this.state[i] <= BITTEN && this.loc[i] === INSIDE) this.learn(i);
+    this.log('alert', `The infection comes close to ${this.w.towns[t]}`, ...this.w.townMid[t]);
+  },
+  fortify(t) {                        // every street blocked, soldiers at each barricade
+    if (this.townFort[t]) return; this.townFort[t] = 1; const w = this.w, name = w.towns[t], [mx, my] = w.townMid[t], folk = this.townFolk[t];
     const list = w.forts(t);
     const men = []; let there = 0; for (let i = this.gar0; i < this.N; i++) if (this.townGar[i - this.gar0] === t) men.push(i); let built = 0; const walls = [];
     for (const [s, hold, entry] of list) { if (this.wallsBy(s.x, s.y).some(b => b.site === s || (b.x - s.x) ** 2 + (b.y - s.y) ** 2 < 9)) { there++; continue; } const b = Object.assign({ site: s, s: 100, t: this.t + 400 * DAY, done: true, safe: hold, hold, army: true, fort: t, entry }, s); this.addWall(b); walls.push(b); built++; }
@@ -257,7 +271,7 @@ Object.assign(Z.Sim.prototype, {
   measures() {                        // for the page: what is in force
     return { alarm: this.panic, curfew: this.curfew, closed: !!this.army, rail: !this.noRail, tram: !this.noTram, tramEnd: this.o.tramEnd, police: this.marks.has('police') ? 2 : this.policeAt < Infinity ? 1 : 0, army: !!this.teams, soldiers: this.gar0 > this.people + this.cops, cops: this.cops, fireP: this.fire.police, fireA: this.fire.army, shootAt: this.o.shootAt, food: Math.max(0, this.foodAt + 21600 - this.t),
       free: this.teams ? this.teams.filter(T => !T.order && T.men.length).length : 0, orders: this.orders.map(o => ({ id: o.id, kind: o.kind, x: o.x, y: o.y, r: o.r, teams: this.teams ? this.teams.filter(T => T.order === o.id).length : 0, done: this.teams ? this.teams.filter(T => T.order === o.id && T.post && T.post.done).length : 0 })),
-      blocked: [...this.blocked.keys()], dead: Array.from(this.deadZ.keys()).filter(z => this.deadZ[z]), towns: Array.from(this.townOn), region: this.wide, canWiden: !this.wide && this.t >= this.second };
+      blocked: [...this.blocked.keys()], dead: Array.from(this.deadZ.keys()).filter(z => this.deadZ[z]), towns: Array.from(this.townFort), open: Array.from(this.townOpen), folk: Array.from(this.townFolk), room: this.t - this.roomAt >= 600 || this.t < this.roomAt ? this.spare() : this.free, day2: this.t >= this.second };
   },
 
   /* ---------------- saving ---------------- */
@@ -266,7 +280,7 @@ Object.assign(Z.Sim.prototype, {
     this.finish(); const o = { rng: this.r.get(), o0: this.o0 }; for (const k of Object.keys(this)) if (!SKIP.has(k) && typeof this[k] !== 'function') o[k] = this[k]; o.varShut = this.w.varShut; return o;
   },
   load(o) {
-    if (o.N !== this.N || o.homes !== this.homes) return false; const w = this.w, all = this.o; for (const k in o) if (!['rng', 'o0', 'varShut'].includes(k)) this[k] = o[k]; this.o = { ...all, ...o.o }; this.r.set(o.rng); w.shutVar(!!o.varShut); this.focus = null; this.job1 = null; this.exitT = null; this.gw = 0;
+    if (o.N !== this.N || o.homes !== this.homes) return false; const w = this.w, all = this.o; for (const k in o) if (!['rng', 'o0', 'varShut'].includes(k)) this[k] = o[k]; this.o = { ...all, ...o.o }; if (!o.townOpen) { if (o.wide) this.townOpen.fill(1); this.townFort = this.townOn.map((v, t) => t && v); } delete this.wide; this.r.set(o.rng); w.shutVar(!!o.varShut); this.focus = null; this.job1 = null; this.exitT = null; this.gw = 0;
     const key = s => s.from + ',' + s.to, at = new Map(w.sites.map(s => [key(s), s])); for (const b of this.walls) { const s = at.get(key(b.site)); if (s && Math.abs(s.x - b.x) + Math.abs(s.y - b.y) < .1) b.site = s; }
     for (const i of this.street) this.fine[i] = 0; this.close = []; this.cz = this.linked = undefined; this.near = null; this.swept = false; return true;
   },

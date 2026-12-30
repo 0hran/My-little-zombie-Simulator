@@ -93,7 +93,7 @@ button.virus{border-color:var(--bitten);color:#ff9fcd}
 #feed{display:none;overflow:auto;padding:12px 16px;background:var(--bg)}#feed p{color:var(--soft);margin:0 0 10px}body.news #feed{display:block}body.news #map,body.news #low{display:none!important}body.news main,body.news main[data-v]{grid-template-columns:minmax(0,1.55fr) minmax(0,1fr)}
 #feedf button{min-height:34px;padding:0 10px;font-size:14px}#posts{list-style:none;margin:12px 0 0;padding:0}#posts li{border-top:1px solid var(--line);padding:10px 0}#posts li div{display:flex;gap:8px;align-items:baseline}#posts b{font-weight:600}#posts time{color:var(--soft);font-size:13px}#posts p{color:var(--ink);margin:3px 0 0;font-size:16px}#posts i{width:9px;height:9px;border-radius:50%;flex:none}#posts button{min-height:32px;padding:0 10px;font-size:14px;margin-top:6px}
 @media(max-width:800px){body.news main,body.news main[data-v]{grid-template-columns:minmax(0,1fr)}#feedf button,#posts button{min-height:44px}}
-#wide{position:absolute;left:12px;right:12px;bottom:56px;max-width:420px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;z-index:2}#wide[hidden]{display:none}#wide p{margin:0 0 12px;color:var(--soft)}
+#wide{position:absolute;left:12px;right:12px;bottom:56px;max-width:420px;max-height:calc(100% - 130px);overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px;z-index:2}#wide[hidden]{display:none}#wide p{margin:0 0 12px;color:var(--soft)}
 #livek i{display:inline-block;width:12px;height:12px;border-radius:2px;background:#58b4ff;margin:0 4px 0 0}#livek .em{background:#5f5e62;margin-left:10px}
 #livek{bottom:54px}@media(max-width:480px){#livek{bottom:78px}}
 #vird{width:100vw;height:100dvh;max-width:none;max-height:none;border:0;border-radius:0;padding:0;background:var(--bg)}#vform{display:flex;flex-direction:column;height:100%}
@@ -103,3 +103,4 @@ button.virus{border-color:var(--bitten);color:#ff9fcd}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:0 32px;align-items:end}.two label{margin:12px 0 0}.two label[hidden]{display:none}.two label select{display:block;width:100%;margin-top:4px;font-size:16px}
 #livek .ra{width:64px;height:9px;background:linear-gradient(90deg,#14304a,#2f7fc4,#d9f0ff)}#livek b{font-weight:600;margin-left:8px}#livek span[hidden]{display:none}
 @media(max-width:480px){#vform .page{padding-top:18px}#vform h2{font-size:32px}#vform .acts{gap:6px}#vform .acts button{padding:0 10px}}
+#wide .x{position:absolute;right:8px;top:8px;border:0;padding:0 12px}#towns .do{padding:6px 0}#towns .do button{min-height:36px}@media(max-width:800px){#towns .do{grid-template-columns:minmax(0,1fr) auto}#towns .do button{min-height:44px}}

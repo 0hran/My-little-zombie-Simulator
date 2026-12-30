@@ -809,7 +809,7 @@ class Sim {
     if (this.zero < 0 || !this.panic && this.count[ZOMBIE] + this.count[BITTEN] || this.panic && this.t < this.panicAt + 2800) return 0;
     if (!this.count[ZOMBIE] && !this.count[BITTEN]) return 1;
     if (this.count[BITTEN] || this.cars) return 0;
-    if (this.t % 3600 === 0 || this.gone === undefined) { this.gone = true; for (let i = 0; i < this.N; i++) if (this.state[i] === HUMAN && this.loc[i] !== AWAY) { this.gone = false; break; } }
+    if (this.t % 3600 === 0 || this.gone === undefined) { this.gone = true; for (let i = 0; i < this.N; i++) if (this.state[i] === HUMAN && this.loc[i] !== AWAY && this.townOpen[this.homeTown[i]]) { this.gone = false; break; } }
     return this.gone ? 2 : 0;
   }
   *pass(idle) {                       // many minutes in one go; the clock, meals, shops and decay go on as usual
@@ -1877,7 +1877,7 @@ class Sim {
   /* ---------------- figures ---------------- */
   tally() {
     let know = 0, inZone = 0, gone = 0, out = 0, hungry = 0, police = 0;
-    for (let i = 0; i < this.people; i++) if (this.state[i] === HUMAN) {
+    for (let i = 0; i < this.people; i++) if (this.state[i] === HUMAN && this.townOpen[this.homeTown[i]]) {      // only what is on the map
       if (this.loc[i] === AWAY) gone++; else { inZone++; if (this.loc[i] === STREET) out++; if (this.hunger[i] > 2) hungry++; if (this.aware[i]) know++; }
     }
     if (this.marks.has('police')) for (let i = this.people; i < this.people + this.cops; i++) if (this.state[i] <= BITTEN && this.loc[i] === STREET) police++;
@@ -1892,7 +1892,7 @@ class Sim {
   byHeight() {                        // residents still healthy in the city, by the height of their home: [name, healthy, all]
     const T = [['Below 20 m', 20], ['20 to 60 m', 60], ['60 to 150 m', 150], ['Above 150 m', 1e9]].map(([n, h]) => [n, 0, 0, h]), B = this.w.d.buildings;
     if (!this.floor) this.floor = Uint8Array.from(B, b => { const h = this.w.alt(b.d[1], b.d[2]); return T.findIndex(t => h < t[3]); });
-    for (let i = 0; i < this.residents; i++) if (this.home[i] >= 0) { const t = T[this.floor[this.home[i]]]; t[2]++; if (this.state[i] === HUMAN && this.loc[i] !== AWAY) t[1]++; }
+    for (let i = 0; i < this.residents; i++) if (this.home[i] >= 0 && this.townOpen[this.homeTown[i]]) { const t = T[this.floor[this.home[i]]]; t[2]++; if (this.state[i] === HUMAN && this.loc[i] !== AWAY) t[1]++; }
     return T;
   }
   deciding() {                        // how many people in the area are doing what

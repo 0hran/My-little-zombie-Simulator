@@ -35,7 +35,15 @@ class Map2D {
     canvas.addEventListener('wheel', e => { e.preventDefault(); this.zoom(Math.exp(-e.deltaY * .0015), e.clientX, e.clientY); }, { passive: false });
   }
   static area(x, y) { let n = '', bd = Infinity; for (const [t, a, b] of AREAS) { const d = (a - x) ** 2 + (b - y) ** 2; if (d < bd) { bd = d; n = t; } } return n; }
-  towns() { const p = new Path2D(), w = this.w, done = new Set(); for (let v = 0; v < w.n; v++) if (!w.town[v]) done.add(Math.floor(w.nx[v] / 100) * 10000 + Math.floor(w.ny[v] / 100)); const open = new Set(done); for (const k of open) for (const d of [-10001, -10000, -9999, -1, 1, 9999, 10000, 10001]) done.add(k + d); const [x0, y0, x1, y1] = this.d.zone; for (let a = Math.floor(x0 / 100); a <= x1 / 100; a++) { let from = null, low = Infinity; for (let b = Math.floor(y0 / 100); b <= y1 / 100; b++) if (done.has(a * 10000 + b)) { low = b; break; } for (let b = Math.floor(y0 / 100); b <= y1 / 100 + 1; b++) { const dark = b <= y1 / 100 && (b > low || low === Infinity) && !done.has(a * 10000 + b); if (dark && from === null) from = b; else if (!dark && from !== null) { p.rect(a * 100, from * 100, 100, (b - from) * 100); from = null; } } } return p; }      // everything but Nice, in squares of 100 m
+  towns(open) {                       // everything but Nice and the towns that were added, in squares of 100 m
+    const p = new Path2D(), w = this.w, on = new Set(), off = new Set(), at = (a, b) => a * 10000 + b; for (let v = 0; v < w.n; v++) (open[w.town[v]] ? on : off).add(at(Math.floor(w.nx[v] / 100), Math.floor(w.ny[v] / 100)));
+    const done = new Set(on); for (const k of on) for (const d of [-10001, -10000, -9999, -1, 1, 9999, 10000, 10001]) if (!off.has(k + d)) done.add(k + d);
+    const [x0, y0, x1, y1] = this.d.zone; for (let a = Math.floor(x0 / 100); a <= x1 / 100; a++) {
+      let from = null, low = Infinity; for (let b = Math.floor(y0 / 100); b <= y1 / 100; b++) if (done.has(at(a, b))) { low = b; break; }      // south of it lies the sea, unless another town does
+      for (let b = Math.floor(y0 / 100); b <= y1 / 100 + 1; b++) { const k = at(a, b), dark = b <= y1 / 100 && !done.has(k) && (b > low || low === Infinity || off.has(k)); if (dark && from === null) from = b; else if (!dark && from !== null) { p.rect(a * 100, from * 100, 100, (b - from) * 100); from = null; } }
+    }
+    return p;
+  }
   ground(z) { const p = new Path2D(), w = this.w, done = new Set(); for (const v of w.zoneNodes[z]) { const a = Math.floor(w.nx[v] / 60), b = Math.floor(w.ny[v] / 60), k = a * 10000 + b; if (!done.has(k)) { done.add(k); p.rect(a * 60, b * 60, 60, 60); } } return p; }
   fit() { this.whole = this.region && !this.user && !this.whole; this.user = false; }      // Nice, then the whole region
   show(x, y, k) { this.cx = x; this.cy = y; this.k = k; this.user = true; this.touched = performance.now(); }
@@ -72,13 +80,13 @@ class Map2D {
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); g.setTransform(k, 0, 0, -k, tx, ty); g.fillStyle = '#5f5e62'; const x0 = -tx / k - 80, x1 = (W - tx) / k + 80, y1 = ty / k + 80, y0 = (ty - H) / k - 80; g.beginPath(); let n = 0;
     for (let i = 0; i < B.length; i++) { const b = B[i]; if (bare[i] !== 1 || b.x < x0 || b.x > x1 || b.y < y0 || b.y > y1) continue; for (const r of b.p) { g.moveTo(r[0], r[1]); for (let j = 2; j < r.length; j += 2) g.lineTo(r[j], r[j + 1]); g.closePath(); } if (++n % 400 === 0) { g.fill('evenodd'); g.beginPath(); } } g.fill('evenodd');
     if (!this.living) return; g.fillStyle = 'rgba(12,9,16,.5)'; g.fillRect(x0, y0, x1 - x0, y1 - y0); g.fillStyle = '#58b4ff'; g.beginPath(); n = 0;      // the living people map: the rest dark, houses with someone alive bright; from far, how many there are
-    const $ = id => document.getElementById(id), far = k / pr < .15; $('lkn').textContent = `${this.alive(sim).toLocaleString('en')} alive in ${this.region ? 'the region' : 'Nice'}`; $('lkfar').hidden = !far; $('lknear').hidden = far;
+    const $ = id => document.getElementById(id), far = k / pr < .15; $('lkn').textContent = `${this.alive(sim).toLocaleString('en')} alive ${this.region ? 'on the map' : 'in Nice'}`; $('lkfar').hidden = !far; $('lknear').hidden = far;
     if (far) { const w = this.w, s = 96, c = this.crowd; g.setTransform(1, 0, 0, 1, 0, 0); g.imageSmoothingEnabled = k * s < 12 * pr; g.drawImage(c, tx + w.x0 * k, ty - (w.y0 + c.height * s) * k, c.width * s * k, c.height * s * k); return; }
     for (let i = 0; i < B.length; i++) { const b = B[i]; if (bare[i] !== 2 || b.x < x0 || b.x > x1 || b.y < y0 || b.y > y1) continue; for (const r of b.p) { g.moveTo(r[0], r[1]); for (let j = 2; j < r.length; j += 2) g.lineTo(r[j], r[j + 1]); g.closePath(); } if (++n % 400 === 0) { g.fill('evenodd'); g.beginPath(); } } g.fill('evenodd');
   }
   alive(sim) {                        // counts everyone alive in the city and paints them, one pixel per square of 96 m, always on the same scale
     const w = this.w, nx = Math.ceil(w.NX / 4), ny = Math.ceil(w.NY / 4), V = new Float32Array(nx * ny), { x, y, state, loc } = sim, full = 100 / sim.o.density; let n = 0; if (this.folkOf !== sim) { this.folkOf = sim; this.folkT = Uint8Array.from({ length: sim.people }, (_, i) => sim.home[i] >= 0 ? w.town[this.d.buildings[sim.home[i]].d[0]] : 0); } const T = this.folkT;
-    for (let i = 0; i < sim.people; i++) if (state[i] <= 1 && loc[i] !== 2 && (this.region || !T[i])) { n++; const a = (x[i] - w.x0) / 96 | 0, b = (y[i] - w.y0) / 96 | 0; if (a >= 0 && b >= 0 && a < nx && b < ny) V[b * nx + a]++; }
+    for (let i = 0; i < sim.people; i++) if (state[i] <= 1 && loc[i] !== 2 && this.open[T[i]]) { n++; const a = (x[i] - w.x0) / 96 | 0, b = (y[i] - w.y0) / 96 | 0; if (a >= 0 && b >= 0 && a < nx && b < ny) V[b * nx + a]++; }
     const c = this.crowd || (this.crowd = document.createElement('canvas')), q = c.getContext('2d'); c.width = nx; c.height = ny; const I = q.createImageData(nx, ny), P = new Uint32Array(I.data.buffer), R = [[20, 48, 74], [47, 127, 196], [217, 240, 255]];
     for (let b = 0; b < ny; b++) for (let a = 0; a < nx; a++) { const v = V[b * nx + a] * full; if (!v) continue; const s = Math.min(1.999, 2 * Math.log(1 + v) / Math.log(601)), k = s | 0, f = s - k, m = j => Math.round(R[k][j] + (R[k + 1][j] - R[k][j]) * f); P[(ny - 1 - b) * nx + a] = (235 << 24 | m(2) << 16 | m(1) << 8 | m(0)) >>> 0; }
     q.putImageData(I, 0, 0); return n;
@@ -90,7 +98,7 @@ class Map2D {
     const W = Math.round(w * pr), H = Math.round(h * pr), now = performance.now(); if (this.c.width !== W || this.c.height !== H) { this.c.width = W; this.c.height = H; }
     const [x0, y0, x1, y1] = this.whole ? this.d.zone : [-8200, -5000, 6200, 6600], B = this.d.buildings, sw = this.w;
     if (!this.user) { this.cx = (x0 + x1) / 2; this.cy = (y0 + y1) / 2; this.k = Math.min(w / (x1 - x0), h / (y1 - y0)) * .97; }
-    const M0 = sim.sums && sim.sums.measures; this.region = !!M0 && M0.region; if (!this.region) this.whole = false;
+    const M0 = sim.sums && sim.sums.measures; this.open = M0 ? M0.open : [1]; this.region = this.open.indexOf(1, 1) > 0; const every = this.open.every(v => v); if (!this.region) this.whole = false;
     const k = this.k * pr, tx = W / 2 - this.cx * k, ty = H / 2 + this.cy * k, a0 = this.at0, same = a0 && a0.k === k && a0.tx === tx && a0.ty === ty && a0.W === W && a0.H === H;
     if (!same && (!a0 || a0.W !== W || a0.H !== H || !this.user || now - this.touched > 140)) this.paint(W, H, k, tx, ty, pr);
     const b0 = this.at0, f = k / b0.k; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#120d16'; g.fillRect(0, 0, W, H); g.drawImage(this.base, tx - b0.tx * f, ty - b0.ty * f, W * f, H * f);
@@ -102,7 +110,7 @@ class Map2D {
       if (this.k < .35) { if (q >= .01) { g.fillStyle = `rgba(74,138,36,${.35 + .65 * q})`; const s = Math.max(1.6 * pr / k, 13); g.fillRect(B[i].x - s / 2, B[i].y - s / 2, s, s); } }
       else { const p = this.shape(i); if (q >= .01) { g.fillStyle = `rgba(74,138,36,${.2 + .8 * q})`; g.fill(p, 'evenodd'); } if (bar) { g.strokeStyle = '#ffd9a8'; g.lineWidth = Math.max(1.2 * pr / k, .8); g.stroke(p); } }
     }
-    if (!this.region) { g.fillStyle = 'rgba(18,13,22,.72)'; g.fill(this.around || (this.around = this.towns())); }      // the first day: only Nice
+    if (!every) { const key = this.open.join(''); if (this.aroundOf !== key) { this.aroundOf = key; this.around = this.towns(this.open); } g.fillStyle = 'rgba(18,13,22,.72)'; g.fill(this.around); }      // towns that are not on the map yet
     const M = M0; if (M) for (const z of M.dead) { const x = Math.floor(sw.mid[z][0] / 600) * 600, y = Math.floor(sw.mid[z][1] / 600) * 600, c = this.gone[z] || (this.gone[z] = this.ground(z)); if (seen(x + 300, y + 300, 600)) { g.fillStyle = 'rgba(12,8,14,.62)'; g.fill(c); } }      // dead neighbourhoods
     g.lineCap = 'round';
     if (this.sound) this.noise(sim, now, k, tx, ty, g, pr); else for (const l of sim.onRoad) {                                         // the fuller the road, the redder
@@ -141,7 +149,7 @@ class Map2D {
       if (this.k > .1) for (const z of M.dead) { const [x, y] = sw.mid[z]; if (seen(x, y, 0)) word('Dead neighbourhood', tx + x * k, ty - y * k, 13, '#a9d38c'); }
       if (this.k > .012) M.towns.forEach((on, t) => { if (t && on && seen(...sw.townMid[t], 0)) word('Shut off by the army', tx + sw.townMid[t][0] * k, ty - sw.townMid[t][1] * k + 15 * pr, 12, '#f4ebe4'); });
     }
-    for (const [t, x, y] of AREAS) if ((this.region || !sw.town[sw.nodeAt(x, y)]) && seen(x, y, 0)) word(t, tx + x * k, ty - y * k, 14, '#f4ebe4');
+    for (const [t, x, y] of AREAS) if (this.open[sw.town[sw.nodeAt(x, y)]] && seen(x, y, 0)) word(t, tx + x * k, ty - y * k, 14, '#f4ebe4');
     if (this.k > .07) for (const v of sw.hills) if (seen(sw.nx[v], sw.ny[v], 0)) word(`▲ ${Math.round(sw.high[v])} m`, tx + sw.nx[v] * k, ty - sw.ny[v] * k, 12, '#e8cfa6');
     if (seen(-900, -1400, 0)) word('Baie des Anges', tx - 900 * k, ty + 1400 * k, 14, '#9cc3dc');
     g.textAlign = 'left';

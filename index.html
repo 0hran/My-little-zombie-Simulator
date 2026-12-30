@@ -38,11 +38,12 @@
   </section>
   <section id="map" aria-label="2D map">
     <canvas id="cv"></canvas>
-    <div class="over"><button id="fit">Whole city</button><button id="wideb" hidden>Extend the map</button><button id="zoomin">Area in 3D</button><button id="liveb" aria-pressed="false">Living people map</button><button id="soundb" aria-pressed="false">Sound map</button><span class="tag" id="few" hidden></span></div>
+    <div class="over"><button id="fit">Whole city</button><button id="wideb" aria-expanded="false" aria-controls="wide" hidden>Add a commune</button><button id="zoomin">Area in 3D</button><button id="liveb" aria-pressed="false">Living people map</button><button id="soundb" aria-pressed="false">Sound map</button><span class="tag" id="few" hidden></span></div>
     <div id="wide" hidden>
-      <h2>Extend the map?</h2>
-      <p>It is the second day. You can add the 21 towns around Nice, up to Levens and Saint-Jean-Cap-Ferrat. A town only comes to life once someone infected gets near.</p>
-      <div class="opts"><button id="widey" class="main">Extend the map</button><button id="widen">Stay in Nice</button></div>
+      <button id="widen" class="x" aria-label="Close">✕</button>
+      <h2>Add a commune</h2>
+      <p id="wider"></p>
+      <div id="towns"></div>
     </div>
     <p class="ear" id="livek" hidden><span id="lkfar">Alive: few <i class="ra"></i> many</span><span id="lknear"><i></i> Someone alive <i class="em"></i> Empty building</span> <b id="lkn"></b></p>
     <p class="ear" id="ear" hidden>Quiet <i></i> Loud. Zombies go to the loudest sound</p>
@@ -175,7 +176,7 @@
   <p>A street barricade is built from cars, bins and furniture in about 15 minutes by one person, faster by several. It stops cars, single zombies and hordes. Zombies leave it alone unless they notice someone behind it or follow someone across; then they push. It holds while at least as many militia or police man it as zombies push. With fewer it falls, sooner the more zombies are left over: one breaks it in about 8 minutes, ten in less than one. It turns red on the map while it is giving way. People climb over in about 8 seconds, but if those manning it trust little (below 40 on average) they let nobody in, healthy or bitten. Otherwise only a visible bite is refused. From the second day the militia tries to close off its neighbourhood, street by street.</p>
   <p>The relief is a real height map (EU-DEM, ground heights every 25 m). Slopes slow everyone on foot: a street climbing at 10% takes about 40% longer, and climbing tires people. Routes take it into account. Zombies that hear nothing tend not to walk uphill, so fewer reach the hills by themselves, but a sound still draws them up. People caught away from home can choose to take refuge on a hill nearby. Slopes do not change cars, sound or what people see at a distance.</p>
   <p>Seven or more zombies close together are a horde: those in the middle go where one of them goes, those on the outside decide for themselves, and if one finds somebody the horde follows.</p>
-  <p>The map covers Nice and 21 towns around it, from Carros and Levens to Saint-Jean-Cap-Ferrat. Only Nice is simulated and shown at first. From the second day on you can extend the map. Life in a town then starts once someone infected comes within about 500 m of its houses. The army is there first: every street into the town is blocked, so are streets about every 90 m inside it, and a soldier or more stands at each barricade.</p>
+  <p>The map covers Nice and 21 towns around it, from Carros and Levens to Saint-Jean-Cap-Ferrat. Only Nice is simulated and shown at first. From the second day on you can add the towns one by one. The map never holds more people and zombies than Nice did at the start, so a town only fits once enough of them are dead or gone. Life in it starts once someone infected comes within about 500 m of its houses. The army is there at once: every street into the town is blocked, so are streets about every 90 m inside it, and a soldier or more stands at each barricade.</p>
   <p>Police and soldiers have guns but only shoot after 5,000 dead (see “Set up”) or when you order it in “Countermeasures”. Before that they defend themselves by hand and rarely kill a zombie. Soldiers who guard a town always shoot. Shots are loud and draw zombies.</p>
   <p>After about 3 days zombies with nothing to hunt lie down in the street and only get up when someone comes close. Decomposing zombies end up on the ground for good. All of this is set in “The virus”, and how often zombies starve, fight or survive a blow is a guess. People who turn in a house stay in it unless there is a loud noise outside. A district where nobody is left alive is a dead neighbourhood; soldiers do not go in.</p>
   <p>A train with zombies on board does not leave the city: it stops and blocks its line for at least 12 hours, until no zombie is near.</p>
