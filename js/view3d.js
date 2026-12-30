@@ -342,7 +342,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
     const w3 = this.w, cx = this.cam.position.x, cy = -this.cam.position.z, cz = this.cam.position.y, tau = now / 1000, PF = this.people, live = Math.min(3, (this.clock ? now - this.clock : 16) / 16.7); this.clock = now; PF.begin(); this.fleet.begin(); let drawn = 0;
     const who = i => { const h = (i * 2654435761 >>> 0) / 4294967296, k = s.kind[i]; return k === 4 ? 8 : k === 3 ? (h < .3 ? 7 : 6) : s.aware[i] === 3 ? (h < .25 ? 10 : 9) : h < .27 ? 0 : h < .54 ? 1 : h < .68 ? 2 : h < .84 ? 3 : h < .92 ? 4 : 5; };
     const put = (i, x, y, z, yaw, clip, dead) => {
-      if (drawn >= 9000) return; drawn++; const h = i * 40503 >>> 0, W = who(i), old = W === 4 || W === 5, sk = [0, 5, 1, 0, 2, 5, 3, 1, 4, 0][h % 10], hair = old ? 5 + (h >> 3) % 2 : sk > 1 && sk < 5 ? [2, 0][(h >> 4) % 2] : [0, 1, 2, 3, 4, 1][(h >> 4) % 6], look = (dead > 0 ? 6 + (h & 1) : sk) + 8 * hair + 64 * ((h >> 7) % 8), top = W > 8 ? this.fire : W > 7 ? this.white : W > 5 ? this.navy : this.tops[(h >> 9) % 16];
+      if (drawn >= 9000) return; drawn++; const h = i * 40503 >>> 0, W = who(i), old = W === 4 || W === 5, sk = [0, 5, 1, 0, 2, 5, 3, 1, 4, 0][h % 10], hair = old ? 5 + (h >>> 3) % 2 : sk > 1 && sk < 5 ? [2, 0][(h >>> 4) % 2] : [0, 1, 2, 3, 4, 1][(h >>> 4) % 6], look = (dead > 0 ? 6 + (h & 1) : sk) + 8 * hair + 64 * ((h >>> 7) % 8), top = W > 8 ? this.fire : W > 7 ? this.white : W > 5 ? this.navy : this.tops[(h >>> 9) % 16];
       PF.add(W, clip, this.gait[i], x, z, -y, yaw, .95 + (h % 101) / 1000, look, top, dead, Math.hypot(x - cx, y - cy, z - cz));
     };
     for (const i of s.street) {

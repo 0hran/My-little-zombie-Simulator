@@ -287,7 +287,7 @@ function loop(now) {
   if (sim.history.length !== chart.at || svg.clientWidth !== chart.w) { chart.at = sim.history.length; chart.w = svg.clientWidth; chart(); }
   const acc = sim.acc + (playing && !jump ? Math.max(0, now - sim.got) / 1000 * speed : 0);      // between two answers the picture goes on by itself
   const alpha = Math.min(1, acc), slide = Math.max(0, Math.min(1, (sim.t - sim.lastCoarse + acc) / sim.coarseDt));
-  if (view !== 'map' && d3) d3.render(alpha, now, slide);
+  if (view !== 'map' && d3) try { d3.render(alpha, now, slide); if (d3.failed) { d3.failed = 0; $('load').hidden = true; } } catch (e) { if (!d3.failed) { d3.failed = 1; console.error(e); $('load').textContent = 'The 3D view has a problem here. The map still works.'; $('load').hidden = false; } }      // a fault in 3D never stops the map
   if (view !== 'd3' && (sim.street.length < 15000 || view === 'map' || tick++ % 2 === 0)) map.render(sim, sim.ill, selected, d3, alpha, slide);
 }
 
@@ -395,6 +395,7 @@ function fill(o) {
 }
 $('form').oninput = say;
 $('setb').onclick = () => { fill({ ...Z.DEFAULTS, ...opts }); $('setd').showModal(); };
+$('density').addEventListener('change', () => { opts.picked = 1; });
 $('defaults').onclick = () => { fill({ ...Z.DEFAULTS, density: light, ...part1({ ...Z.DEFAULTS, ...opts }) }); };
 $('cancel').onclick = () => $('setd').close();
 function read() { for (const k in F) opts[F[k][0]] = +$(k).value / (F[k][2] || 1); if (!rots) opts.walkDays = 0; opts.incubation = +$('incub').value; opts.starve = +$('starve').value; opts.feud = +$('feud').value; opts.alert = $('alert').checked; opts.choices = Z.DEFAULTS.choices.map((v, c) => mix.includes(c) ? +$('c' + c).value : v); opts.blind = +$('blind').value; opts.isolate = +$('iso').value; opts.foodways = mixf.map(c => +$('f' + c).value); opts.days = +$('days').value; opts.density = +$('density').value; opts.rot = +$('rot').value; opts.runDays = +$('run').value; opts.seed = +$('seed').value || 1; opts.stay = $('stay').checked; opts.swim = $('swim').checked; opts.rescue = +$('rescue').value; opts.lie = +$('lie').value; $('setd').close(); }
@@ -453,7 +454,7 @@ async function boot(saved) {
   hot0 = saved;
   if (saved && saved.opts) opts = saved.opts;
   opts.start = 'none'; delete opts.origin;      // the viewer chooses on the page
-  if (!opts.density) opts.density = light;
+  if (!opts.density || !opts.picked) opts.density = light;      // a number of people the viewer has not chosen follows the default
   if (opts.choices && opts.choices.length < Z.DEFAULTS.choices.length) delete opts.choices;
   const id = (hot0 && hot0.region) || await ZHost.base(o => o.get('where')), raw = await fetchMap(Z.PLACES[id] ? id : 'nice');
   link = new ZLink(world, { ready, step }, () => ({ ids: [who, cam], sel: selected, sound: !!map.sound })); const opened = link.open(raw); views();
