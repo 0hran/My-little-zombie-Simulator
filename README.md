@@ -31,6 +31,7 @@ Nothing is scripted after patient zero turns at about 08:24. The outcome comes f
 
 - **Turning time** is set on the main bar, from 10 seconds to 12 hours, and applies to every new bite, even mid-run.
 - **Sight:** people see 130° ahead, up to 45 m, unless a wall blocks the view, and notice anything within 5 m. Zombies see 25 m.
+- **Running:** zombies chase at 4 m/s during their first day, then at 2.5 m/s. People sprint at roughly 2 to 3.5 m/s and tire. How long and how fast zombies run is in "Set up".
 - **Knowing:** a person either knows about zombies or does not. Those who don't know go closer to look, staying about 10 m away, until they understand. Those who know run (92% by default, less for fighters).
 - **Food:** homes start with a few days of food. When it runs out people go to a shop, bargain, steal or scavenge, or hold out. Lorries restock shops only when no zombie is near. Tap water is assumed to keep running.
 - **Energy, cardio, trust:** energy falls when awake and recovers asleep; cardio sets sprint speed and length; trust decides whether people believe warnings, open a barricade or bargain, and drops after thefts.

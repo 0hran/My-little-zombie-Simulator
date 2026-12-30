@@ -43,5 +43,10 @@ for (const seed of seeds) {
   if (s.loc[a] === Z.STREET) assert(Math.hypot(s.x[a] - s.x[z], s.y[a] - s.y[z]) > d0, 'runs away from it');
   console.log('sight ok');
 }
+{ // running: fast on the first day, slow after, never when switched off
+  const s = new Z.Sim(world, { seed: 3 }); s.born[7] = 1000; s.t = 2000; assert.equal(s.chaseSpeed(7), 4);
+  s.t = 1000 + Z.DAY; assert.equal(s.chaseSpeed(7), 2.5); s.o.runDays = 0; s.t = 1000; assert.equal(s.chaseSpeed(7), 2.5);
+  console.log('running ok');
+}
 const run = () => { const s = new Z.Sim(world, { seed: 5, days: 1 }); while (s.step()); return JSON.stringify(s.tally()); };
 assert.equal(run(), run(), 'same seed, same day'); console.log('deterministic');

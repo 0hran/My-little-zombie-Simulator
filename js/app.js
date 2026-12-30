@@ -120,6 +120,7 @@ function panel() {
   el.scrollTop = top;
 }
 function doingNow(i) {
+  if (sim.state[i] === Z.ZOMBIE) return sim.t - sim.born[i] < sim.o.runDays * Z.DAY ? 'Can run' : 'Slow';
   if (sim.asleep[i]) return 'Asleep';
   if (sim.mode[i] === Z.LOOK && sim.loc[i] === Z.STREET) return 'Watching something strange';
   if (sim.mode[i] === Z.FLEE && sim.loc[i] === Z.STREET) return 'Running away';
@@ -132,7 +133,7 @@ function cast() {
   box.replaceChildren(...ids.map(i => {
     const b = document.createElement('button'), n = document.createElement('b'), d = document.createElement('i'), s = document.createElement('span'), st = sim.state[i];
     d.style.background = st === 2 ? 'var(--zombie)' : st === 1 ? 'var(--bitten)' : st === 3 ? '#6b5a70' : sim.aware[i] ? '#fff' : 'var(--alive)';
-    n.append(d, sim.name[i] + (i === sim.zero ? ' (patient zero)' : '')); s.textContent = st === 3 ? sim.diaries.get(i).at(-1).text : st === 2 ? `Zombie. ${sim.where(i)}` : `${doingNow(i)}. ${sim.where(i)}`;
+    n.append(d, sim.name[i] + (i === sim.zero ? ' (patient zero)' : '')); s.textContent = st === 3 ? sim.diaries.get(i).at(-1).text : st === 2 ? `Zombie. ${doingNow(i)}. ${sim.where(i)}` : `${doingNow(i)}. ${sim.where(i)}`;
     b.dataset.i = i; b.setAttribute('aria-pressed', who === i); b.append(n, s); return b;
   }), Object.assign(document.createElement('button'), { className: 'add', textContent: 'Track someone else' }));
   box.scrollLeft = x;
@@ -210,21 +211,21 @@ $('square').onclick = () => { setFollow(false); if (d3) d3.focus(0, 15, 190); };
 $('fit').onclick = () => map.fit();
 $('tableb').onclick = () => { table(); $('tabled').showModal(); };
 $('tclose').onclick = () => $('tabled').close();
-const F = { speed: ['zombieSpeed', v => `${(+v).toFixed(1)} m/s`], police: ['police', v => v], cardio: ['cardio', v => v], trust: ['trust', v => v], pantry: ['pantry', v => `${v} days`], flee: ['flee', v => v + '%'], curious: ['curious', v => v + '%'] };
+const F = { runspeed: ['runSpeed', v => `${(+v).toFixed(1)} m/s`], speed: ['zombieSpeed', v => `${(+v).toFixed(1)} m/s`], police: ['police', v => v], cardio: ['cardio', v => v], trust: ['trust', v => v], pantry: ['pantry', v => `${v} days`], flee: ['flee', v => v + '%'], curious: ['curious', v => v + '%'] };
 const mix = [1, 2, 3, 4, 5, 6];
 $('mix').innerHTML = mix.map(c => `<label>${Z.CHOICES[c]} <output id="o-c${c}"></output><input id="c${c}" type="range" min="0" max="100" step="1"></label>`).join('');
 const mixf = [0, 1, 2, 3];
 $('mixf').innerHTML = mixf.map(c => `<label>${Z.FOODWAYS[c]} <output id="o-f${c}"></output><input id="f${c}" type="range" min="0" max="100" step="1"></label>`).join('');
 const say = () => { const sf = mixf.reduce((s, c) => s + +$('f' + c).value, 0); for (const c of mixf) $('o-f' + c).textContent = sf ? Math.round($('f' + c).value / sf * 100) + '%' : '0%'; const sum = mix.reduce((s, c) => s + +$('c' + c).value, 0); for (const c of mix) $('o-c' + c).textContent = sum ? Math.round($('c' + c).value / sum * 100) + '%' : '0%'; $('o-iso').textContent = $('iso').value + '%'; for (const k in F) $('o-' + k).textContent = F[k][1]($(k).value); };
 function fill(o) {
-  for (const k in F) $(k).value = o[F[k][0]]; $('alert').checked = o.alert; for (const c of mix) $('c' + c).value = o.choices[c]; $('iso').value = o.isolate; for (const c of mixf) $('f' + c).value = o.foodways[c]; $('days').value = o.days; $('rot').value = o.rot; $('seed').value = o.seed;
+  for (const k in F) $(k).value = o[F[k][0]]; $('alert').checked = o.alert; for (const c of mix) $('c' + c).value = o.choices[c]; $('iso').value = o.isolate; for (const c of mixf) $('f' + c).value = o.foodways[c]; $('days').value = o.days; $('rot').value = o.rot; $('run').value = o.runDays; $('seed').value = o.seed;
   const b = world.d.buildings[o.origin >= 0 ? o.origin : sim.zeroHome]; $('origin').textContent = `Patient zero lives at ${b.n || 'an unnamed building'}. To move them, click a building and choose “Restart with patient zero here”.`; say();
 }
 $('form').oninput = say;
 $('setb').onclick = () => { fill({ ...Z.DEFAULTS, ...opts }); $('setd').showModal(); };
 $('defaults').onclick = () => { opts.origin = -1; fill(Z.DEFAULTS); };
 $('cancel').onclick = () => $('setd').close();
-$('form').onsubmit = e => { e.preventDefault(); for (const k in F) opts[F[k][0]] = +$(k).value; opts.alert = $('alert').checked; opts.choices = [0, ...mix.map(c => +$('c' + c).value)]; opts.isolate = +$('iso').value; opts.foodways = mixf.map(c => +$('f' + c).value); opts.days = +$('days').value; opts.rot = +$('rot').value; opts.seed = +$('seed').value || 1; $('setd').close(); start(8380); };
+$('form').onsubmit = e => { e.preventDefault(); for (const k in F) opts[F[k][0]] = +$(k).value; opts.alert = $('alert').checked; opts.choices = [0, ...mix.map(c => +$('c' + c).value)]; opts.isolate = +$('iso').value; opts.foodways = mixf.map(c => +$('f' + c).value); opts.days = +$('days').value; opts.rot = +$('rot').value; opts.runDays = +$('run').value; opts.seed = +$('seed').value || 1; $('setd').close(); start(8380); };
 document.addEventListener('keydown', e => { if (e.code === 'Space' && !e.target.closest('button,input,select,dialog')) { e.preventDefault(); $('play').click(); } });
 new ResizeObserver(() => { chart.w = 0; }).observe(svg);
 

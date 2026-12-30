@@ -25,6 +25,8 @@ const DEFAULTS = {
   days: 365,
   origin: -1,           // building index of patient zero, -1 = a flat beside Place Masséna
   zombieSpeed: 2.5,     // m/s when chasing
+  runDays: 1,           // days after turning during which a zombie can run, 0 = never
+  runSpeed: 4,          // m/s when chasing while it can still run
   incubation: 1,        // minutes from bite to turning (varies by about a quarter); can change mid-run
   rot: 0,               // days before a zombie falls apart, 0 = never
   alert: false,         // optional response: phone alert, cordon and police
@@ -291,6 +293,7 @@ class Sim {
     const fl = Math.floor(this.homeUnit[z] / B[b0].uf) + 1 + (B[b0].f > B[b0].rf ? 1 : 0);
     this.log('zero', `Patient zero, ${this.name[z]}, wakes up with a bite, ${B[b0].n ? 'at ' + B[b0].n : 'in a flat'}, floor ${fl}`, B[b0].d[1], B[b0].d[2]);
   }
+  chaseSpeed(z) { return this.t - this.born[z] < this.o.runDays * DAY ? Math.max(this.o.runSpeed, this.o.zombieSpeed) : this.o.zombieSpeed; }
   wind(i) { return (20 + this.cardio[i]) * (.4 + .006 * this.energy[i]); }                        // seconds of sprint
   sprint(i) { return (2.3 + this.cardio[i] * .012) * (.7 + .003 * this.energy[i]); }              // m/s
   log(type, text, x, y) { this.events.push({ t: this.t, type, text, x, y }); }
@@ -843,7 +846,7 @@ class Sim {
       if (this.r() * 100 < this.o.curious) { s += 14; this.note(i, 'Sees something strange, goes closer to look'); }
       if (this.r() < .6) { this.note(i, 'Now knows'); this.decide(i); if (this.loc[i] !== STREET) return true; }
     }
-    const c5 = this.choice[i] === FIGHT, run = this.aware[i] && this.r() * 100 < this.o.flee * (c5 ? .4 : 1), pace = run ? Math.pow(this.o.zombieSpeed / this.sprint(i), 2) : 1.2;
+    const c5 = this.choice[i] === FIGHT, run = this.aware[i] && this.r() * 100 < this.o.flee * (c5 ? .4 : 1), pace = run ? .85 * Math.sqrt(this.chaseSpeed(first) / this.sprint(i)) : 1.2;
     if (c5 && !run && this.over(.012, s)) { this.destroy(first); this.note(i, 'Kills a zombie'); return false; }
     if (run) this.energy[i] = Math.max(0, this.energy[i] - s * .02);
     if (this.r() < 1 - Math.exp(-CATCH * n * s * pace)) {
@@ -1149,7 +1152,7 @@ class Sim {
         this.node[i] = this.next[i] = this.step1[i] = w.nodeAt(this.x[i], this.y[i]);
         return;
       }
-      this.move(i, this.x[h], this.y[h], this.o.zombieSpeed * (.85 + this.speed[i] * .11));
+      this.move(i, this.x[h], this.y[h], this.chaseSpeed(i) * (.85 + this.speed[i] * .11));
       if ((this.x[h] - this.x[i]) ** 2 + (this.y[h] - this.y[i]) ** 2 < 2.6 && this.r() < .4) {
         if (!this.attack(i, h, false) && this.state[i] === ZOMBIE && this.kind[h] !== 3 && !(this.choice[h] === FIGHT && this.state[h] === HUMAN)) {
           this.mode[h] = FLEE; this.aware[h] = 1; this.plan[h] = null; this.target[h] = i; this.calm[h] = t + 20;
