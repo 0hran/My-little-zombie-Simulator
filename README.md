@@ -20,7 +20,7 @@ There is no build step. Opening `index.html` directly from disk does not work, b
 
 - **Bridges and tunnels:** which roads and tracks are bridges or tunnels, and which passes over which, comes from the map. Heights do not: each level is assumed to be 6 m, with ramps. A few crossings, mostly where ramps run side by side, still sit too close.
 
-Buses and trams are not drawn. The airport and the port are not ways out.
+Buses are not drawn. The airport and the port are not ways out.
 
 ## Two levels of detail
 
@@ -70,10 +70,20 @@ Nothing is scripted after the first person gets the virus. The outcome comes fro
 - **Relief:** walking speed follows Tobler's hiking function (10 % up: 30 % slower; 20 % up: half speed) for people and zombies, also over bridges and through tunnels, which run evenly from end to end. Climbing 100 m costs 3 points of energy and also shortens sprints. Routes are the quickest on foot, uphill and downhill counted separately.
 - **Hills as refuges:** zombies with nothing to hunt avoid climbing (assumption, `climb` in `js/sim.js`); a sound draws them up all the same. People caught away from home can choose a hill within 3 km, at least 40 m above them, and shelter in a building there. Slopes do not affect cars, sound or long sight lines.
 - **Soldiers:** 2,000 ("Set up"), from half an hour after the 10,000 infected, in teams of six by truck. Every ten minutes the squares of 192 m where at least 20 zombies are (scaled) count as contaminated, and the teams block the first streets on every way out, up to 300 m further. They repair, shoot what comes to the barricade, and move outwards when a street is overrun.
-- **Trams and trains:** lines 1, 2, 3 and B, the coast line, the Paillon line and the narrow-gauge line follow their real tracks and stops, tunnels included. People walk to the stop, wait, change lines. When a passenger turns, nobody can leave before the next stop: the zombie bites those within reach, then everybody comes out there at once. For half an hour nothing else stops at that stop. People running for their life, bitten or not, jump on whatever stands at a stop.
+- **Trams and trains:** lines 1, 2, 3 and B, the coast line, the Paillon line and the narrow-gauge line follow their real tracks and stops, tunnels included. People walk to the stop, wait, change lines. When a passenger turns, nobody can leave before the next stop: the zombie bites those within reach, then everybody comes out there at once. For half an hour nothing else stops at that stop. People running for their life, bitten or not, jump on whatever stands at a stop. Trams stop for good at 10,000 infected (scaled). A train that leaves the city with a zombie on board is stopped and blocks its line.
 - **Strains:** half of the bitten die for good and never rise ("Set up"). Each infected carries its own chance to kill, passed on with the bite, slightly changed (`mutation`). Strains that kill most victims leave few zombies to spread them, so the average falls by itself.
-- **The Var bridges:** once 10,000 people are infected ("Set up"; scaled to the share simulated), the army closes the Pont Napoléon III, the motorway bridge, the M6202 bis bridge and the railway west. Nobody crosses in either direction; half the coastal trains stop. The hills and the coast road east stay open.
+- **Roads out of the city:** once 10,000 people are infected ("Set up"; scaled to the share simulated), or by order, the army closes every road and path out of Nice: the Var bridges, the A8, the road to the Mercantour, the ways to Villefranche and all the others. Trains are then the only way out. The barricades on land are held by soldiers and can fall; the Var bridges are sealed for good.
 - **Bravery** (0–100): from the second day, brave people at home may join the militia and man barricades nearby; brave people caught outside may also fight or block a street. The others stay hidden. The average is in "Set up".
+- **Lying down:** after 3 days ("Set up") zombies in the street lie down and stay still until a person comes close.
+- **Staying in:** people who turn inside a building stay in it unless a loud noise reaches them from outside. Both options save computing and can be switched off.
+- **Dead neighbourhoods:** squares of 192 m where everybody is dead or a zombie. Soldiers do not go in.
+- **Guns:** police and soldiers shoot only from 5,000 dead (scaled, "Set up"), or as soon as you order it. Ranges and hit rates are guesses.
+- **Countermeasures:** one window warns the city, sets a curfew, closes roads, stops trains and trams, drops food, calls in police or soldiers, lets them shoot, and sends soldiers to an area or to a street to block. Doing nothing is fine too.
+- **Barricade on request:** when you ask a person to block a street, you choose the street on the map or in 3D.
+- **News feed:** short messages about measures, the outbreak, what people know, curfew and barricades. The accounts are invented.
+- **The towns around:** 21 towns up to Levens, Carros, Saint-Laurent-du-Var and Saint-Jean-Cap-Ferrat are on the map. Only Nice is shown and simulated until you extend the map, which is offered from the second day. A town then comes to life once someone infected gets near: its streets are already blocked and soldiers (2 % of its people, a guess) man them.
+- **Empty buildings** are grey, on the map and in 3D. "Show the living" highlights people and the buildings with someone alive inside.
+- **Saving:** the run is kept in the browser every few minutes and comes back, paused, when the page is opened again. Most settings change without starting over; those marked "next run" do not.
 - **Police** go in 15 minutes after the alarm and hunt zombies. When there are more than three zombies per officer (adjustable), they stop hunting, go to the areas with most safe people indoors, and block and man the streets around them.
 - **Manned barricades** are repaired, and the people behind them kill zombies across them. They can be bitten across it only while zombies outnumber them there.
 - **Closing the city** so that nobody gets in any more is optional and off by default.
@@ -94,6 +104,7 @@ All rates are in `js/sim.js` and `js/traffic.js`.
 | `tools/fetch_lines.py`, `tools/build_lines.py` | add the tram and train lines to `data/nice.json` |
 | `tools/build_relief.py` | add the ground heights to `data/nice.json` |
 | `js/army.js` | soldiers: contaminated areas, their perimeter, who goes where |
+| `js/command.js` | countermeasures, guns, closed roads, towns, news feed, saving |
 | `tests/check.js`, `tests/run.js` | consistency checks; a run in the terminal |
 | `tests/compare.js` | detailed level against coarse level |
 

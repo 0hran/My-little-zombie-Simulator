@@ -38,11 +38,22 @@
   </section>
   <section id="map" aria-label="2D map">
     <canvas id="cv"></canvas>
-    <div class="over"><button id="fit">Whole city</button><button id="zoomin">Area in 3D</button><button id="soundb" aria-pressed="false">Sound map</button><span class="tag" id="few" hidden></span></div>
+    <div class="over"><button id="fit">Whole city</button><button id="wideb" hidden>Extend the map</button><button id="zoomin">Area in 3D</button><button id="liveb" aria-pressed="false">Show the living</button><button id="soundb" aria-pressed="false">Sound map</button><span class="tag" id="few" hidden></span></div>
+    <div id="wide" hidden>
+      <h2>Extend the map?</h2>
+      <p>It is the second day. You can add the 21 towns around Nice, up to Levens and Saint-Jean-Cap-Ferrat. A town only comes to life once someone infected gets near.</p>
+      <div class="opts"><button id="widey" class="main">Extend the map</button><button id="widen">Stay in Nice</button></div>
+    </div>
+    <p class="ear" id="livek" hidden><i class="lv"></i> Someone alive inside or in the street <i class="em"></i> Empty building</p>
     <p class="ear" id="ear" hidden>Quiet <i></i> Loud. Zombies go to the loudest sound</p>
-    <p class="hint">Click the map to show that place in 3D</p>
+    <p class="hint" id="maph">Click the map to show that place in 3D</p>
     <p class="cred">© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, <a href="https://overturemaps.org">Overture Maps</a>, <a href="https://land.copernicus.eu/">EU Copernicus</a></p>
   </section>
+  <aside id="feed" aria-label="News feed">
+    <h2>News feed</h2><p>What people in the city can read. The accounts are invented.</p>
+    <div class="opts" id="feedf"></div>
+    <ol id="posts"></ol>
+  </aside>
   <aside id="low" aria-label="Characters and figures">
     <nav id="cast" aria-label="Tracked characters"></nav>
     <div id="chart"><svg id="svg" role="img" aria-label="People in the city over time, by state"></svg><div id="tip" hidden></div></div>
@@ -59,16 +70,24 @@
     <button id="nextev">Next event</button>
     <label class="turn" for="incub">Bitten turn after <select id="incub"><option value="0.1667">10 seconds</option><option value="0.5">30 seconds</option><option value="1" selected>1 minute</option><option value="5">5 minutes</option><option value="20">20 minutes</option><option value="60">1 hour</option><option value="180">3 hours</option><option value="360">6 hours</option><option value="720">12 hours</option><option value="1440">1 day</option><option value="4320">3 days</option></select></label>
     <button id="virus" aria-pressed="false">Give someone the virus</button>
+    <button id="cmdb" class="main" aria-haspopup="dialog">Countermeasures</button>
     <span class="grow"></span>
+    <button id="feedb" aria-pressed="false" aria-controls="feed">News feed</button>
     <button id="lowb" aria-expanded="false" aria-controls="low">Show lower panels</button>
     <button id="tableb">Log and figures</button>
     <button id="setb">Set up</button>
   </div>
 </footer>
+<dialog id="cmdd" aria-labelledby="cmdt">
+  <h2 id="cmdt">Countermeasures</h2>
+  <p id="cmds">You decide how to fight the epidemic, or you leave it to the authorities.</p>
+  <div id="cmd"></div>
+  <div class="acts"><button id="cmdc" class="main">Close</button></div>
+</dialog>
 <dialog id="setd">
   <form id="form">
     <h2>Set up the outbreak</h2>
-    <p>After restarting you choose where it starts, or who has the virus first.</p>
+    <p>“Apply” changes the city you are watching, without starting again. Settings marked <i class="nx">next run</i> only count once you press “Start a new run”; you then choose again where the outbreak starts.</p>
     <label>Chasing speed when they can’t run <output id="o-speed"></output><input id="speed" type="range" min="0.8" max="4" step="0.1"></label>
     <label>Zombies’ eyes <select id="blind"><option value="1">all blind, hunt by sound alone</option><option value="2">some are blind</option><option value="3">some are blind, then all go blind</option><option value="0">all can see and hear</option></select></label>
     <label id="l-blindp">Chance that a zombie is blind <output id="o-blindp"></output><input id="blindp" type="range" min="0" max="100" step="5"></label>
@@ -78,17 +97,20 @@
     <label>Average fitness (cardio) <output id="o-cardio"></output><input id="cardio" type="range" min="10" max="90" step="1"></label>
     <label>Average trust in strangers <output id="o-trust"></output><input id="trust" type="range" min="0" max="100" step="1"></label>
     <label>Average bravery: from the second day the brave go out, the others stay hidden <output id="o-bravery"></output><input id="bravery" type="range" min="0" max="100" step="1"></label>
-    <label>Food at home at the start <output id="o-pantry"></output><input id="pantry" type="range" min="1" max="60" step="1"></label>
+    <label>Food at home at the start <i class="nx">next run</i> <output id="o-pantry"></output><input id="pantry" type="range" min="1" max="60" step="1"></label>
     <label>People who know: run when they see a zombie <output id="o-flee"></output><input id="flee" type="range" min="0" max="100" step="1"></label>
     <label>People who don’t know: go closer to look <output id="o-curious"></output><input id="curious" type="range" min="0" max="100" step="1"></label>
-    <label>Police officers, sent once the whole city knows <output id="o-police"></output><input id="police" type="range" min="0" max="3000" step="50"></label>
+    <label>Police officers, sent once the whole city knows <i class="nx">next run</i> <output id="o-police"></output><input id="police" type="range" min="0" max="3000" step="50"></label>
     <label>Police stop hunting and protect people when zombies outnumber them <output id="o-outnumber"></output><input id="outnumber" type="range" min="1" max="50" step="1"></label>
     <h3>When the whole city knows</h3>
     <label>Everyone knows after this many people are bitten <output id="o-alarm"></output><input id="alarm" type="range" min="10" max="5000" step="10"></label>
-    <label>The army closes the Var bridges after this many people are infected <output id="o-army"></output><input id="army" type="range" min="0" max="50000" step="1000"></label>
-    <label>Soldiers who come then, to block the streets around contaminated areas <output id="o-soldiers"></output><input id="soldiers" type="range" min="0" max="10000" step="250"></label>
+    <label>The army closes every road out of Nice after this many people are infected <output id="o-army"></output><input id="army" type="range" min="0" max="50000" step="1000"></label>
+    <label>The trams stop running after this many people are infected <output id="o-tramend"></output><input id="tramend" type="range" min="0" max="50000" step="1000"></label>
+    <label>Soldiers who come then, to block the streets around contaminated areas <i class="nx">next run</i> <output id="o-soldiers"></output><input id="soldiers" type="range" min="0" max="10000" step="250"></label>
+    <label>Soldiers in each town around Nice when it shuts itself off, in % of its people <i class="nx">next run</i> <output id="o-garrison"></output><input id="garrison" type="range" min="0" max="10" step="1"></label>
+    <label>Police and soldiers start shooting after this many dead <output id="o-shootat"></output><input id="shootat" type="range" min="0" max="50000" step="1000"></label>
     <label>Households that try to leave the city (the others mostly hide at home) <output id="o-exodus"></output><input id="exodus" type="range" min="0" max="100" step="5"></label>
-    <label>Households with a car <output id="o-cars"></output><input id="cars" type="range" min="0" max="100" step="5"></label>
+    <label>Households with a car <i class="nx">next run</i> <output id="o-cars"></output><input id="cars" type="range" min="0" max="100" step="5"></label>
     <label>Trains an hour at each main station <output id="o-trains"></output><input id="trains" type="range" min="0" max="20" step="1"></label>
     <label>Free places on each train <output id="o-seats"></output><input id="seats" type="range" min="100" max="2000" step="50"></label>
     <h3>What people choose once they know</h3>
@@ -97,25 +119,32 @@
     <div id="mixf" class="mix"></div>
     <label>Bitten people who reveal it and hide alone (the others hide it among people) <output id="o-iso"></output><input id="iso" type="range" min="0" max="100" step="1"></label>
     <label class="row"><input id="alert" type="checkbox"> The authorities close the city: nobody gets in any more</label>
-    <label>People simulated <select id="density"><option value="100">everyone, about 420,000</option><option value="50">1 in 2</option><option value="25">1 in 4, for phones and slower computers</option><option value="10">1 in 10</option></select></label>
+    <label>People simulated <i class="nx">next run</i> <select id="density"><option value="100">everyone, about 420,000</option><option value="50">1 in 2</option><option value="25">1 in 4, for phones and slower computers</option><option value="10">1 in 10</option></select></label>
     <label>Length <select id="days"><option value="1">1 day</option><option value="7">1 week</option><option value="30">1 month</option><option value="90">3 months</option><option value="365">1 year</option></select></label>
     <label>New zombies can run for <select id="run"><option value="0">never</option><option value="0.0416667">their first hour</option><option value="1">their first day</option><option value="7">their first week</option><option value="9999">always</option></select></label>
     <label>Chasing speed while they can run <output id="o-runspeed"></output><input id="runspeed" type="range" min="2.5" max="8" step="0.1"></label>
+    <label>Zombies with nothing to hunt lie down in the street after <select id="lie"><option value="0">never</option><option value="1">1 day</option><option value="3">3 days</option><option value="7">1 week</option><option value="30">1 month</option></select></label>
+    <label class="row"><input id="stay" type="checkbox"> People who turn in a house stay in it until there is a loud noise outside</label>
     <label>Zombies fall apart after <select id="rot"><option value="0">never</option><option value="7">1 week</option><option value="30">1 month</option><option value="90">3 months</option><option value="180">6 months</option></select></label>
-    <label>Random seed <input id="seed" type="number" min="1" max="99999"></label>
-    <div class="acts"><button type="button" id="defaults">Defaults</button><button type="button" id="cancel">Cancel</button><button class="main">Restart</button></div>
+    <label>Random seed <i class="nx">next run</i> <input id="seed" type="number" min="1" max="99999"></label>
+    <div class="acts"><button type="button" id="defaults">Defaults</button><button type="button" id="cancel">Cancel</button><button type="button" id="again">Start a new run</button><button class="main">Apply</button></div>
   </form>
 </dialog>
 <dialog id="tabled">
   <h2>What happened</h2><ol id="log"></ol>
   <h2>Food</h2><p id="foodlog"></p><h2>Figures over time</h2><div class="scroll"><table id="table"></table></div>
   <h2>How it is modelled</h2>
+  <p>The run is saved in this browser every few minutes and goes on from there, paused, when you open the page again.</p>
   <p>Building outlines, heights, streets and trees come from OpenStreetMap through Overture Maps. OpenStreetMap does not list flats, so the number per building is estimated from footprint, floors and an average flat of 62 m². Buildings with no use tag that look like housing are counted as housing. Each person who sees a zombie, hears a warning or shares a building with one weighs what to do (hide at home, hide nearby, barricade, block a street, flee the city, fight, warn others) against their situation. People, their daily routines and how the infection behaves are invented. Bridges and tunnels come from the map, which says what passes above what but not how high: a raised bridge is drawn 6 m up per level, with ramps.</p>
   <p>On the first day of the outbreak, people who know try to get home and stay there. Once hidden at home, people only go out for food, to leave the city or to join the militia, unless zombies break in. From 06:00 the next day, brave people may join a militia that holds a barricade near home in shifts; those caught outside may also block a street or fight. The police arrive 15 minutes after the alarm and hunt. Once zombies outnumber them too much, they hold barricades around areas with many healthy people and few zombies.</p>
   <p>A street barricade is built from cars, bins and furniture in about 15 minutes by one person, faster by several. It stops cars, single zombies and hordes. Zombies leave it alone unless they notice someone behind it or follow someone across; then they push. It holds while at least as many militia or police man it as zombies push. With fewer it falls, sooner the more zombies are left over: one breaks it in about 8 minutes, ten in less than one. It turns red on the map while it is giving way. People climb over in about 8 seconds, but if those manning it trust little (below 40 on average) they let nobody in, healthy or bitten. Otherwise only a visible bite is refused. From the second day the militia tries to close off its neighbourhood, street by street.</p>
   <p>The relief is a real height map (EU-DEM, ground heights every 25 m). Slopes slow everyone on foot: a street climbing at 10% takes about 40% longer, and climbing tires people. Routes take it into account. Zombies that hear nothing tend not to walk uphill, so fewer reach the hills by themselves, but a sound still draws them up. People caught away from home can choose to take refuge on a hill nearby. Slopes do not change cars, sound or what people see at a distance.</p>
   <p>Seven or more zombies close together are a horde: those in the middle go where one of them goes, those on the outside decide for themselves, and if one finds somebody the horde follows.</p>
-  <p>Once 10,000 people are infected (see “Set up”), the army closes the bridges over the Var: three road bridges, one of them also for walkers, and the railway to the west, so half the coastal trains stop. Soldiers then come by truck, in teams of six. They build barricades on the streets around the areas where many zombies are known to be, repair them, and move them outwards as the infection spreads. They shoot zombies in reach but do not hunt. A driver who meets zombies in the road can crash; the car then lies across the road and blocks other cars.</p>
+  <p>The map covers Nice and 21 towns around it, from Carros and Levens to Saint-Jean-Cap-Ferrat. Only Nice is simulated and shown at first. From the second day on you can extend the map. Life in a town then starts once someone infected comes within about 500 m of its houses. The army is there first: every street into the town is blocked, so are streets about every 90 m inside it, and a soldier or more stands at each barricade.</p>
+  <p>Police and soldiers have guns but only shoot after 5,000 dead (see “Set up”) or when you order it in “Countermeasures”. Before that they defend themselves by hand and rarely kill a zombie. Soldiers who guard a town always shoot. Shots are loud and draw zombies.</p>
+  <p>After about 3 days zombies with nothing to hunt lie down in the street and only get up when someone comes close. People who turn in a house stay in it unless there is a loud noise outside. A district where nobody is left alive is a dead neighbourhood; soldiers do not go in.</p>
+  <p>A train with zombies on board does not leave the city: it stops and blocks its line for at least 12 hours, until no zombie is near.</p>
+  <p>Once 10,000 people are infected (see “Set up”) or when you order it, the army closes every road and path out of Nice: the Var bridges, the A8, the road to the Mercantour, the roads to Villefranche and all the others. Trains are then the only way out, until you stop them. The barricades on land are held by soldiers and can fall to zombies. Other soldiers come by truck, in teams of six. They build barricades on the streets around the areas where many zombies are known to be, repair them, and move them outwards as the infection spreads. They shoot zombies in reach but do not hunt. A driver who meets zombies in the road can crash; the car then lies across the road and blocks other cars.</p>
   <p>Everyone has a home: residents in the city, commuters and visitors outside it. Once enough people are bitten, the whole city hears within about 45 minutes. Most people then go home and stay there; some households pack and leave by car, by train or on foot, the bitten among them.</p>
   <p>Traffic: each stretch of road holds a limited number of cars and lets a limited number through, so queues build up and spread backwards. Drivers take the fastest way they know and learn about jams every five minutes. Lanes and flows are typical values by type of road, not counts. Trains leave the real stations with a fixed number of free places. Buses and trams are not drawn. The airport and the port are not ways out.</p>
   <p>With fewer people simulated, roads and trains carry fewer too, so that jams stay about the same.</p>
@@ -132,6 +161,7 @@
 <script src="js/traffic.js"></script>
 <script src="js/transit.js"></script>
 <script src="js/army.js"></script>
+<script src="js/command.js"></script>
 <script src="js/view3d.js"></script>
 <script src="js/map2d.js"></script>
 <script src="js/host.js"></script>

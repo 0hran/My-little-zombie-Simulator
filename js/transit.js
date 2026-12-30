@@ -33,11 +33,13 @@ Object.assign(Z.Sim.prototype, {
     this.leg = new Array(this.N).fill(null); this.on = new Array(this.N).fill(null); this.infested = 0; this.aboard = 0; this.avoid = new Map();      // avoid: stop -> until when nothing stops there
     for (const s of this.stations) s.lines = L.filter(l => l.kind && l.out && l.stops.some(q => q.name === s.name)).length;
   },
-  westShut(l) { return this.army && l.name === 'Coast train' ? (l.stops[0].name === 'Nice Saint-Augustin' ? 'in' : 'out') : ''; },
-  leaves(l) { return l.out && this.westShut(l) !== 'out'; },
+  westShut(l) { return this.army && l.name === 'Coast train' ? (l.stops.findIndex(s => s.name === 'Nice Saint-Augustin') < l.stops.length / 2 ? 'in' : 'out') : ''; },
+  first(l) { return this.westShut(l) === 'in' ? l.stops.findIndex(s => s.name === 'Nice Saint-Augustin') : 0; },
+  final(l) { return this.westShut(l) === 'out' ? l.stops.findIndex(s => s.name === 'Nice Saint-Augustin') : l.stops.length - 1; },      // no train crosses the Var once the bridges are closed
+  leaves(l) { return l.out && !this.noRail && !this.blocked.has(l.name) && this.westShut(l) !== 'out'; },
   gap(l) {                            // seconds between two of them, 0 = none now
-    const h = (this.t / 3600 + 6) % 24;
-    if (!l.kind) return this.t > this.busEnd || (h > .5 && h < 4.8) ? 0 : EVERY[l.name] * 60 * (h > 21 || h < 6 ? 2.5 : 1);
+    if (l.kind ? this.blocked.has(l.name) || this.noRail : this.noTram) return 0; const h = (this.t / 3600 + 6) % 24;
+    if (!l.kind) return h > .5 && h < 4.8 ? 0 : EVERY[l.name] * 60 * (h > 21 || h < 6 ? 2.5 : 1);
     if (!this.o.trains || (h < 5 && !this.panic)) return 0;
     return 3600 / this.o.trains * (l.name === 'Coast train' ? (this.army ? 4 : 2) : 4);
   },
@@ -54,7 +56,7 @@ Object.assign(Z.Sim.prototype, {
     if (!best) return false; const s = L[best.l].stops[best.a];
     if (this.loc[i] === INSIDE) this.outDoor(i); this.leg[i] = best; this.dest[i] = -10 - s.node; this.mode[i] = TRAVEL; this.note(i, `Walks to the ${L[best.l].kind ? 'station' : 'tram stop'} ${s.name}`); return true;
   },
-  skips(s) { const u = this.avoid.get(s.name); return u !== undefined && u > this.t; },
+  skips(s) { const T = this.w.town[s.node]; if ((T && this.townOn[T]) || (this.army && s.name === 'Saint-Laurent-du-Var')) return true; const u = this.avoid.get(s.name); return u !== undefined && u > this.t; },
   comesIn(i, dest) {                  // from outside, on the next train
     const L = this.w.lines.filter(l => l.kind && l.in && this.westShut(l) !== 'in' && this.gap(l)); if (this.leg[i] && this.leg[i].b !== OUT) return true; if (!L.length || this.r() > .75) return false;
     const c = L.filter(l => l.name === 'Coast train'), l = this.pick(c.length && this.r() < .8 ? c : L), n = this.destNode(dest); let b = 0, bd = Infinity;
@@ -83,8 +85,8 @@ Object.assign(Z.Sim.prototype, {
       const g = this.gap(l); this.nextRun[l.id] = T + (g || 300); if (!g) { for (const i of this.inbound[l.id].splice(0)) this.leg[i] = null; continue; }
       const part = this.o.density / 100, v = { l: l.id, k: -1, riders: [], zeds: [], sick: false, end: 0, room: Math.max(1, Math.round(part * (!l.kind ? 280 : this.o.seats * (l.name === 'Coast train' ? 1 : .3)))), s0: 0, s1: 0, t0: T, t1: T }; this.trams.push(v);
       const from = l.in && this.westShut(l) !== 'in'; for (const i of this.inbound[l.id].splice(0)) { const g = this.leg[i]; if (from && this.loc[i] === AWAY && this.state[i] <= BITTEN && !this.aware[i] && g) this.board(i, v, g.b); else if (this.loc[i] === AWAY) this.leg[i] = null; }
-      if (!from) v.s0 = v.s1 = l.stops[0].s;
-      this.drive(v, l, 0, T);
+      if (!from) v.s0 = v.s1 = l.stops[this.first(l)].s;
+      this.drive(v, l, this.first(l), T);
     }
     let n = 0; for (const v of this.trams) {
       if (v.end) continue; if (v.zeds.length) this.maul(v, T);
@@ -97,8 +99,11 @@ Object.assign(Z.Sim.prototype, {
   },
   halt(v, l, t) {
     const riders = v.riders.filter(i => this.on[i] === v && this.loc[i] === VEHICLE && this.state[i] <= BITTEN), kind = l.kind ? 'train' : 'tram'; v.riders = riders;
-    if (v.k >= l.stops.length) { for (const i of riders) { this.on[i] = null; this.leg[i] = null; this.x[i] = this.px[i] = l.P[l.P.length - 3]; this.y[i] = this.py[i] = l.P[l.P.length - 2]; this.goAway(i); } v.riders = []; v.end = t; if (v.zeds.length) { for (const z of v.zeds) if (this.state[z] === ZOMBIE) { this.on[z] = null; this.destroy(z); } this.log('alert', `A ${kind} with zombies on board leaves the city`); } return; }
-    const s = l.stops[v.k], last = v.k === l.stops.length - 1, ends = last && !this.leaves(l), zeds = this.crowdAt(s.x, s.y); v.s0 = v.s1; v.t0 = t; v.t1 = t + (l.kind ? 60 : 25);
+    if (v.k >= l.stops.length && v.sick) {                       // on its way out: it is stopped where it is
+      const p = this.w.onLine(l, v.s1), n = this.w.nodeAt(p[0], p[1]); v.s0 = v.s1; v.t0 = v.t1 = t; return this.burst(v, l, { x: p[0], y: p[1], node: n, name: 'the track out of the city' }, t);
+    }
+    if (v.k >= l.stops.length) { for (const i of riders) { this.on[i] = null; this.leg[i] = null; this.x[i] = this.px[i] = l.P[l.P.length - 3]; this.y[i] = this.py[i] = l.P[l.P.length - 2]; this.goAway(i); } v.riders = []; v.end = t; return; }
+    const s = l.stops[v.k], last = v.k >= this.final(l), ends = (last && !this.leaves(l)) || this.blocked.has(l.name), zeds = this.crowdAt(s.x, s.y); v.s0 = v.s1; v.t0 = t; v.t1 = t + (l.kind ? 60 : 25);
     if (v.sick) return this.burst(v, l, s, t);
     if (zeds > 2 || this.skips(s)) this.avoid.set(s.name, Math.max(this.avoid.get(s.name) || 0, this.t + (zeds > 2 ? 600 : 0)));
     if (this.skips(s) && !last) { for (const i of riders) if (this.leg[i].b === v.k) { this.leg[i].b++; this.note(i, `The ${kind} does not stop at ${s.name}`); } v.t1 = t; return; }
@@ -120,6 +125,7 @@ Object.assign(Z.Sim.prototype, {
   /* ---------------- zombies on board ---------------- */
   turnsAboard(i) {                    // called when passenger i has just turned
     const v = this.on[i], l = this.w.lines[v.l], kind = l.kind ? 'train' : 'tram', s = l.stops[Math.min(v.k, l.stops.length - 1)]; v.riders = v.riders.filter(k => k !== i && this.on[k] === v && this.loc[k] === VEHICLE); v.zeds.push(i); this.loc[i] = VEHICLE; this.wait[i] = this.runsT + 3;
+    if (!v.sick && l.kind && v.k >= l.stops.length) { const T = Math.max(this.runsT, v.t0); v.s1 = Math.min(v.s1, this.w.runs([0, v.s0, v.s1, v.t0, v.t1], T) + 150); v.s0 = v.s1; v.t0 = T; v.t1 = T + 40; v.fresh = false; v.s0 -= .01; }      // the driver brakes
     if (!v.sick) { v.sick = true; this.infested++; if (v.riders.length) this.log(this.infested > 1 ? 'mark2' : 'alert', `${this.name[i]} turns on ${l.kind ? 'a ' + kind : l.name.replace('Tram', 'tram')} with ${v.riders.length} people on board, next stop ${s.name}`, s.x, s.y); }
     for (const k of v.riders) { this.aware[k] = 1; this.plan[k] = null; this.saw[k] = this.t; if (this.r() < .7) this.discover(k, Z.BITE, `Sees ${this.name[i]} turn on the ${kind}`); }
   },
@@ -133,11 +139,13 @@ Object.assign(Z.Sim.prototype, {
   burst(v, l, s, t) {                 // the doors open: the living run, the zombies come after them, and this stop is no longer safe
     const kind = l.kind ? 'train' : 'tram', n = this.w.nodeAt(s.x, s.y), zeds = v.zeds.filter(z => this.state[z] === ZOMBIE && this.on[z] === v), R = v.riders; v.zeds = []; v.riders = []; v.end = t + 1800;
     this.emit(s.x, s.y, 130, 120); this.avoid.set(s.name, this.t + 1800); const first = l.kind ? this.stations.find(q => q.name === s.name) : null; if (first && zeds.length) first.shut = true;
+    if (l.kind && l.out && zeds.length && !this.blocked.has(l.name)) { this.blocked.set(l.name, { x: s.x, y: s.y, t: this.t }); this.log('alert', `${l.name}: zombies on board, the train is stopped and blocks the line. No train gets out that way`, s.x, s.y); }
     for (const z of zeds) { this.on[z] = null; this.leg[z] = null; this.goOut(z, n, this.w.nx[n], this.w.ny[n]); this.mode[z] = WANDER; this.target[z] = -1; this.wait[z] = this.t + 2; this.stim[z] = this.t; }
     for (const i of R) { this.on[i] = null; this.leg[i] = null; const down = this.mode[i] === DOWN; this.goOut(i, n, this.w.nx[n], this.w.ny[n]); this.aware[i] = 1; this.plan[i] = null; if (!down) { this.mode[i] = TRAVEL; this.note(i, `Runs out of the ${kind} at ${s.name}`); this.act2(i); } }
     if (zeds.length) { this.noises.push({ x: s.x, y: s.y, t: this.t }); if (this.noises.length > 160) this.noises.shift(); this.log('mark2', `${zeds.length === 1 ? 'A zombie comes' : zeds.length + ' zombies come'} out of a ${kind} at ${s.name}`, s.x, s.y); }
   },
   stopsCare() {                       // once a minute: those who have waited too long, or whose line has stopped
+    for (const [name, q] of this.blocked) if (this.t - q.t > 43200 && this.t % 3600 === 0 && !this.zNear(q.x, q.y)) { this.blocked.delete(name); this.log('mark', `${name}: the track is clear again`, q.x, q.y); }
     for (const l of this.w.lines) { const g = this.gap(l); l.stops.forEach((s, k) => { if (!this.waits[l.id][k].length) return; const list = this.waiting(l.id, k), stay = []; for (const i of list) if (!g || this.skips(s) || this.t - this.wait[i] > 2400 + g) this.unboard(i); else stay.push(i); this.waits[l.id][k] = stay; }); }
   },
 });

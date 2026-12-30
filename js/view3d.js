@@ -23,7 +23,7 @@ class View3D {
   }
   stage() {                            // build the place the world's stage now covers
     if (this.set) { this.scene.remove(this.set); this.set.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material !== this.fig) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); this.infoTex.dispose(); }
-    this.set = new THREE.Group(); this.scene.add(this.set); this.ids = this.w.stage.buildings; this.corpses = [];
+    this.set = new THREE.Group(); this.scene.add(this.set); this.ids = this.w.stage.buildings; this.corpses = []; this.down = [];
     this.ground(); this.roads(); this.decks(); this.buildings(); this.trees(); this.statues(); this.r.shadowMap.needsUpdate = true;
   }
   inStage(x, y, m = 0) { const s = this.w.stage; return x > s.x0 - m && x < s.x1 + m && y > s.y0 - m && y < s.y1 + m; }
@@ -185,6 +185,8 @@ float hh(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}\n` 
         .replace('#include <color_fragment>', `#include <color_fragment>
 glow=vec3(0.);
 vec4 inf=texture2D(uInfo,vec2((floor(vB+.5)+.5)/uN,.5));
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(.3,.59,.11))*.8+.03),step(inf.a,.25)*.93);
+diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.1,.42,1.),step(.25,inf.a)*step(inf.a,.75)*.7);
 diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.09,.2,.045),inf.g*.72);
 if(vW.z>3.5&&vW.y>0.&&vW.y<vW.z-.7){
  vec2 c=vec2(vW.x/2.9,vW.y/3.3);vec2 id=floor(c),f=fract(c);
@@ -274,13 +276,14 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
     this.shirts = [0x4a8fe0, 0x6aa8ee, 0x3676c4, 0x8bbcf2, 0x4a8fe0].map(lin); this.pink = lin(0xf0509f); this.green = [lin(0x74c93c), lin(0x5fb12c)]; this.white = lin(0xffffff); this.orange = lin(0xff9a3c); this.violet = lin(0xb496ff); this.dead = lin(0x5a5248);
   }
   flashes() {
+    { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(new Float32Array(240), 3)); q.setDrawRange(0, 0); this.tracers = new THREE.LineSegments(q, new THREE.LineBasicMaterial({ color: 0xfff0a0 })); this.tracers.frustumCulled = false; this.scene.add(this.tracers); }      // shots
     this.rings = Array.from({ length: 16 }, () => { const m = new THREE.Mesh(new THREE.RingGeometry(.86, 1, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0xff5fae, transparent: true, depthWrite: false })); m.visible = false; this.scene.add(m); return m; });
   }
   reset(sim) { this.sim = sim; this.yaw = new Float32Array(sim.N); this.focusAt = null; this.follow = true; }
-  updateBuildings(live, ill, selected) {   // shares of people awake with the light on and of infected, 0..1, by building
-    this.ids.forEach((b, i) => { this.info[4 * i] = live[b] * 255; this.info[4 * i + 1] = ill[b] * 255; this.info[4 * i + 2] = b === selected ? 255 : 0; });
+  updateBuildings(live, ill, selected, bare) {   // shares of people awake with the light on and of infected, 0..1, by building
+    this.ids.forEach((b, i) => { this.info[4 * i] = live[b] * 255; this.info[4 * i + 1] = ill[b] * 255; this.info[4 * i + 2] = b === selected ? 255 : 0; this.info[4 * i + 3] = !bare ? 255 : bare[b] === 1 ? 0 : bare[b] === 2 && this.living ? 128 : 255; });
     this.infoTex.needsUpdate = true;
-    if (this.sim) { const S = this.sim, l = []; for (let k = S.bodies.length - 1; k >= 0 && l.length < 1500; k--) if (this.inStage(S.x[S.bodies[k]], S.y[S.bodies[k]])) l.push(S.bodies[k]); this.corpses = l; }
+    if (this.sim) { const S = this.sim, l = []; for (let k = S.bodies.length - 1; k >= 0 && l.length < 1500; k--) if (this.inStage(S.x[S.bodies[k]], S.y[S.bodies[k]])) l.push(S.bodies[k]); this.corpses = l; this.down = S.lying.filter(i => this.inStage(S.x[i], S.y[i])).slice(0, 1500); }
     let n = 0; const o = this.dummy, w = this.w;
     for (const i of this.ids) {
       const s = this.sim ? this.sim.bar[i] : 0, b = this.d.buildings[i]; if (!(s > 5) || n >= 4000) continue;
@@ -288,7 +291,7 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
     }
     this.planks.count = n; this.planks.instanceMatrix.needsUpdate = true;
     n = 0;                              // street barricades: cars, bins and planks from wall to wall
-    for (const b of this.sim ? this.sim.army ? this.sim.walls.concat(this.sim.army) : this.sim.walls : []) {
+    for (const b of this.sim ? this.sim.walls : []) {
       const l = Math.hypot(b.bx - b.ax, b.by - b.ay), c = Math.max(1, Math.round(l / 2)); if (b.s < 3 || !this.inStage(b.x, b.y)) continue;
       for (let k = 0; k < c && n < 1500; k++) {
         const u = (k + .5) / c, sc = .25 + b.s / 100 * (.75 + .15 * ((k * 7) % 3));
@@ -364,6 +367,8 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
       if (s.state[i] === ZSim.ZOMBIE) { if (nz < this.max) { put(Z, nz, x, y, up, this.yaw[i] + Math.sin(tau * 3 + i) * .15); paint(ZC, nz++, this.green[i & 1]); } }
       else if (nh < this.max) { const down = s.mode[i] === ZSim.DOWN; put(H, nh, x, y, down ? hi + .2 : up, this.yaw[i], down); paint(HC, nh++, s.state[i] === ZSim.BITTEN ? this.pink : s.kind[i] === 4 ? this.violet : s.kind[i] === 3 ? this.orange : s.aware[i] ? this.white : this.shirts[i % 5]); }
     }
+    for (const i of this.down) { if (nz >= this.max) break; if ((s.x[i] - cx) ** 2 + (s.y[i] - cy) ** 2 < far) { put(Z, nz, s.x[i], s.y[i], .15, i, true); paint(ZC, nz++, this.green[i % 2]); } }      // zombies lying in the street
+    this.tracers.geometry.setDrawRange(0, 2 * Math.min(40, s.shots.length)); s.shots.slice(0, 40).forEach((q, k) => { this.tracers.geometry.attributes.position.setXYZ(2 * k, q.x, 1.4 + this.w.alt(q.x, q.y), -q.y); this.tracers.geometry.attributes.position.setXYZ(2 * k + 1, q.u, 1.1 + this.w.alt(q.u, q.v), -q.v); }); this.tracers.geometry.attributes.position.needsUpdate = true;
     for (const i of this.corpses) { if (nz >= this.max) break; if ((s.x[i] - cx) ** 2 + (s.y[i] - cy) ** 2 < far) { put(Z, nz, s.x[i], s.y[i], .15, i, true); paint(ZC, nz++, this.dead); } }
     this.hm.count = nh; this.zm.count = nz; this.drive(s.focus ? s.t + alpha : s.lastCoarse + slide * s.coarseDt);
     for (const m of [this.hm, this.zm]) { m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
@@ -419,6 +424,10 @@ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.72,.3),inf.b*.55);`)
       if (d < bd) { bd = d; best = i; }
     }
     return best;
+  }
+  spot(ex, ey) {                     // the place on the ground under a click
+    const b = this.canvas.getBoundingClientRect(), r = this.ray, p = new THREE.Vector3(); r.setFromCamera(new THREE.Vector2((ex - b.left) / b.width * 2 - 1, 1 - (ey - b.top) / b.height * 2), this.cam);
+    for (let d = 2; d < 2500; d += Math.max(1, d * .01)) { r.ray.at(d, p); if (p.y <= this.w.alt(p.x, -p.z)) return [p.x, -p.z]; } return null;
   }
   pick(ex, ey) {
     const b = this.canvas.getBoundingClientRect();

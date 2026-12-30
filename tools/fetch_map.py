@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Download raw map features for the whole city of Nice from Overture Maps.
+"""Download raw map features for Nice and the towns around it from Overture Maps.
 
 Overture republishes OpenStreetMap buildings, streets and land use (ODbL), plus
 places. It is read straight from the public S3 bucket, no account needed.
@@ -18,7 +18,7 @@ import pyarrow.fs as fs
 import shapely
 
 RELEASE = "2026-12-16.0"
-BBOX = (7.1700, 43.6380, 7.3350, 43.7700)  # west, south, east, north
+BBOX = (7.1000, 43.6380, 7.3700, 43.9100)  # west, south, east, north
 TYPES = {
     "building": "buildings", "division_area": "divisions",
     "segment": "transportation", "place": "places", "address": "addresses",

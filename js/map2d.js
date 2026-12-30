@@ -1,7 +1,8 @@
 /* 2D map of the whole city. The streets and buildings are painted once per view and reused; people, cars and
    infected buildings are drawn on top. */
 'use strict';
-const AREAS = [['Masséna', 0, 0], ['Garibaldi', 777, 463], ['Gambetta', -1183, 700], ['Old town', 400, -130], ['Libération', -612, 1323], ['Port', 1200, 60], ['Gare Thiers', -600, 800], ['Riquier', 1600, 930], ['Cimiez', 420, 1950], ['Magnan', -2037, -602], ['Saint-Roch', 1818, 1700], ['Fabron', -2900, -1000], ['L’Ariane', 2627, 4450], ['Pasteur', 1080, 2850], ['Airport', -4850, -3500], ['Arénas', -4740, -3000], ['Carras', -3250, -1900], ['Caucade', -4500, -1700], ['La Madeleine', -3000, 1700], ['Mont Boron', 2350, -300], ['Saint-Sylvestre', -1714, 3050], ['Saint-Isidore', -6100, 1500], ['Lingostière', -6590, 2700], ['Las Planas', -1757, 3700], ['Gairaut', -860, 4400], ['Rimiez', 500, 4500], ['Bellet', -4600, 5300], ['Bon Voyage', 1650, 3750]];
+const AREAS = [['Masséna', 0, 0], ['Garibaldi', 777, 463], ['Gambetta', -1183, 700], ['Old town', 400, -130], ['Libération', -612, 1323], ['Port', 1200, 60], ['Gare Thiers', -600, 800], ['Riquier', 1600, 930], ['Cimiez', 420, 1950], ['Magnan', -2037, -602], ['Saint-Roch', 1818, 1700], ['Fabron', -2900, -1000], ['L’Ariane', 2627, 4450], ['Pasteur', 1080, 2850], ['Airport', -4850, -3500], ['Arénas', -4740, -3000], ['Carras', -3250, -1900], ['Caucade', -4500, -1700], ['La Madeleine', -3000, 1700], ['Mont Boron', 2350, -300], ['Saint-Sylvestre', -1714, 3050], ['Saint-Isidore', -6100, 1500], ['Lingostière', -6590, 2700], ['Las Planas', -1757, 3700], ['Gairaut', -860, 4400], ['Rimiez', 500, 4500], ['Bellet', -4600, 5300], ['Bon Voyage', 1650, 3750],
+  ['Saint-Laurent-du-Var', -6753, -2584], ['La Gaude', -8921, 2580], ['Saint-Jeannet', -9151, 5411], ['Gattières', -7396, 7005], ['Carros', -5998, 9270], ['Colomars', -3950, 6890], ['Castagniers', -3731, 10288], ['Saint-Martin-du-Var', -6230, 13130], ['La Roquette-sur-Var', -5595, 15493], ['Levens', -2937, 16903], ['Aspremont', -2059, 8677], ['Falicon', -163, 6105], ['Tourrette-Levens', 103, 10217], ['Saint-André-de-la-Roche', 1471, 5207], ['Drap', 4418, 6492], ['La Trinité', 4169, 4858], ['Villefranche-sur-Mer', 3370, 977], ['Beaulieu-sur-Mer', 4939, 1128], ['Saint-Jean-Cap-Ferrat', 4838, -983]];
 class Map2D {
   constructor(canvas, world, onPick) {
     this.c = canvas; this.g = canvas.getContext('2d'); this.w = world; this.d = world.d; this.user = false; this.touched = 0;
@@ -19,7 +20,7 @@ class Map2D {
     this.tiles = new Map();                                               // buildings in 500 m blocks
     this.d.buildings.forEach((b, i) => { const k = Math.floor(b.x / 500) + ',' + Math.floor(b.y / 500); let t = this.tiles.get(k); if (!t) this.tiles.set(k, t = { x: Math.floor(b.x / 500) * 500, y: Math.floor(b.y / 500) * 500, p: new Path2D() }); for (const r of b.p) ring(t.p, r); });
     this.shape = b => { const p = new Path2D(); for (const r of this.d.buildings[b].p) ring(p, r); return p; };
-    this.jam = world.links.map(() => null); this.base = document.createElement('canvas'); this.dots = document.createElement('canvas');
+    this.gone = []; this.jam = world.links.map(() => null); this.base = document.createElement('canvas'); this.grey = document.createElement('canvas'); this.dots = document.createElement('canvas');
     let drag = null, pinch = 0; const pts = new Map();
     canvas.addEventListener('pointerdown', e => { canvas.setPointerCapture(e.pointerId); pts.set(e.pointerId, e); drag = { x: e.clientX, y: e.clientY, moved: 0 }; pinch = 0; });
     canvas.addEventListener('pointermove', e => {
@@ -34,9 +35,11 @@ class Map2D {
     canvas.addEventListener('wheel', e => { e.preventDefault(); this.zoom(Math.exp(-e.deltaY * .0015), e.clientX, e.clientY); }, { passive: false });
   }
   static area(x, y) { let n = '', bd = Infinity; for (const [t, a, b] of AREAS) { const d = (a - x) ** 2 + (b - y) ** 2; if (d < bd) { bd = d; n = t; } } return n; }
-  fit() { this.user = false; }
+  towns() { const p = new Path2D(), w = this.w, done = new Set(); for (let v = 0; v < w.n; v++) if (!w.town[v]) done.add(Math.floor(w.nx[v] / 100) * 10000 + Math.floor(w.ny[v] / 100)); const open = new Set(done); for (const k of open) for (const d of [-10001, -10000, -9999, -1, 1, 9999, 10000, 10001]) done.add(k + d); const [x0, y0, x1, y1] = this.d.zone; for (let a = Math.floor(x0 / 100); a <= x1 / 100; a++) { let from = null, low = Infinity; for (let b = Math.floor(y0 / 100); b <= y1 / 100; b++) if (done.has(a * 10000 + b)) { low = b; break; } for (let b = Math.floor(y0 / 100); b <= y1 / 100 + 1; b++) { const dark = b <= y1 / 100 && (b > low || low === Infinity) && !done.has(a * 10000 + b); if (dark && from === null) from = b; else if (!dark && from !== null) { p.rect(a * 100, from * 100, 100, (b - from) * 100); from = null; } } } return p; }      // everything but Nice, in squares of 100 m
+  ground(z) { const p = new Path2D(), w = this.w, done = new Set(); for (const v of w.zoneNodes[z]) { const a = Math.floor(w.nx[v] / 60), b = Math.floor(w.ny[v] / 60), k = a * 10000 + b; if (!done.has(k)) { done.add(k); p.rect(a * 60, b * 60, 60, 60); } } return p; }
+  fit() { this.whole = this.region && !this.user && !this.whole; this.user = false; }      // Nice, then the whole region
   show(x, y, k) { this.cx = x; this.cy = y; this.k = k; this.user = true; this.touched = performance.now(); }
-  zoom(f, ex, ey) { const [x, y] = this.world(ex, ey); const k = Math.min(12, Math.max(.03, this.k * f)); f = k / this.k; this.k = k; this.cx = x + (this.cx - x) / f; this.cy = y + (this.cy - y) / f; this.user = true; this.touched = performance.now(); }
+  zoom(f, ex, ey) { const [x, y] = this.world(ex, ey); const k = Math.min(12, Math.max(.012, this.k * f)); f = k / this.k; this.k = k; this.cx = x + (this.cx - x) / f; this.cy = y + (this.cy - y) / f; this.user = true; this.touched = performance.now(); }
   world(ex, ey) { const b = this.c.getBoundingClientRect(); return [this.cx + (ex - b.left - b.width / 2) / this.k, this.cy - (ey - b.top - b.height / 2) / this.k]; }
   at(x, y) {
     return this.d.buildings.findIndex(b => { if (Math.abs(b.x - x) > 200 || Math.abs(b.y - y) > 200) return false; let odd = false; for (const r of b.p) for (let k = 0, n = r.length; k < n; k += 2) { const ay = r[k + 1], by = r[(k + 3) % n]; if ((ay > y) !== (by > y) && x < r[k] + (y - ay) / (by - ay) * (r[(k + 2) % n] - r[k])) odd = !odd; } return odd; });
@@ -64,16 +67,25 @@ class Map2D {
     for (const [p, w, q, from] of this.over) if (k / pr >= from) { const l = Math.max(w, pr / k); g.strokeStyle = '#1c1422'; g.lineWidth = l + 2.4 * pr / k; g.stroke(p); g.strokeStyle = q; g.lineWidth = l; g.stroke(p); } g.lineCap = 'round';      // bridges, over what they cross
     g.strokeStyle = '#bcaebb'; g.lineWidth = 1.2 * pr / k; g.setLineDash([6 * pr / k, 5 * pr / k]); g.stroke(this.edge); g.setLineDash([]);
   }
+  vacant(bare, at, now, pr) {         // buildings with nobody inside, in grey over the painted city; done again every few seconds
+    const c = this.grey, g = c.getContext('2d'), { k, tx, ty, W, H } = at, B = this.d.buildings; if (c.width !== W || c.height !== H) { c.width = W; c.height = H; } this.at1 = { ...at, of: bare, when: now, living: !!this.living };
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, W, H); g.setTransform(k, 0, 0, -k, tx, ty); g.fillStyle = '#5f5e62'; const x0 = -tx / k - 80, x1 = (W - tx) / k + 80, y1 = ty / k + 80, y0 = (ty - H) / k - 80; g.beginPath(); let n = 0;
+    for (let i = 0; i < B.length; i++) { const b = B[i]; if (bare[i] !== 1 || b.x < x0 || b.x > x1 || b.y < y0 || b.y > y1) continue; for (const r of b.p) { g.moveTo(r[0], r[1]); for (let j = 2; j < r.length; j += 2) g.lineTo(r[j], r[j + 1]); g.closePath(); } if (++n % 400 === 0) { g.fill('evenodd'); g.beginPath(); } } g.fill('evenodd');
+    if (!this.living) return; g.fillStyle = 'rgba(12,9,16,.5)'; g.fillRect(x0, y0, x1 - x0, y1 - y0); g.fillStyle = '#58b4ff'; const m = 1.5 * pr / k; g.beginPath(); n = 0;      // the option "Show the living": the rest dark, houses with someone alive bright
+    for (let i = 0; i < B.length; i++) { const b = B[i]; if (bare[i] !== 2 || b.x < x0 || b.x > x1 || b.y < y0 || b.y > y1) continue; if (k / pr < .15) g.rect(b.x - Math.max(m, 7) / 2, b.y - Math.max(m, 7) / 2, Math.max(m, 7), Math.max(m, 7)); else for (const r of b.p) { g.moveTo(r[0], r[1]); for (let j = 2; j < r.length; j += 2) g.lineTo(r[j], r[j + 1]); g.closePath(); } if (++n % 400 === 0) { g.fill('evenodd'); g.beginPath(); } } g.fill('evenodd');
+  }
   linkPath(l) { let p = this.jam[l]; if (!p) { p = this.jam[l] = new Path2D(); const w = this.w; w.links[l].nodes.forEach((v, i) => i ? p.lineTo(w.nx[v], w.ny[v]) : p.moveTo(w.nx[v], w.ny[v])); } return p; }
   render(sim, ill, selected, view, alpha, slide) {
     const w = this.c.clientWidth, h = this.c.clientHeight, g = this.g, pr = Math.min(2, devicePixelRatio || 1);
     if (!w || !h) return;
     const W = Math.round(w * pr), H = Math.round(h * pr), now = performance.now(); if (this.c.width !== W || this.c.height !== H) { this.c.width = W; this.c.height = H; }
-    const [x0, y0, x1, y1] = this.d.zone, B = this.d.buildings, sw = this.w;
+    const [x0, y0, x1, y1] = this.whole ? this.d.zone : [-8200, -5000, 6200, 6600], B = this.d.buildings, sw = this.w;
     if (!this.user) { this.cx = (x0 + x1) / 2; this.cy = (y0 + y1) / 2; this.k = Math.min(w / (x1 - x0), h / (y1 - y0)) * .97; }
+    const M0 = sim.sums && sim.sums.measures; this.region = !!M0 && M0.region; if (!this.region) this.whole = false;
     const k = this.k * pr, tx = W / 2 - this.cx * k, ty = H / 2 + this.cy * k, a0 = this.at0, same = a0 && a0.k === k && a0.tx === tx && a0.ty === ty && a0.W === W && a0.H === H;
     if (!same && (!a0 || a0.W !== W || a0.H !== H || !this.user || now - this.touched > 140)) this.paint(W, H, k, tx, ty, pr);
     const b0 = this.at0, f = k / b0.k; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#120d16'; g.fillRect(0, 0, W, H); g.drawImage(this.base, tx - b0.tx * f, ty - b0.ty * f, W * f, H * f);
+    if (sim.bare) { const q = this.at1; if (!q || q.k !== b0.k || q.tx !== b0.tx || q.ty !== b0.ty || q.W !== b0.W || q.H !== b0.H || q.living !== !!this.living || (q.of !== sim.bare && now - q.when > 3000)) this.vacant(sim.bare, b0, now, pr); g.drawImage(this.grey, tx - b0.tx * f, ty - b0.ty * f, W * f, H * f); }
     const vx0 = -tx / k, vx1 = (W - tx) / k, vy1 = ty / k, vy0 = (ty - H) / k, seen = (x, y, m) => x > vx0 - m && x < vx1 + m && y > vy0 - m && y < vy1 + m;
     g.setTransform(k, 0, 0, -k, tx, ty);
     for (let i = 0; i < B.length; i++) {                                  // buildings with infected people, and barricaded doors
@@ -81,12 +93,15 @@ class Map2D {
       if (this.k < .35) { if (q >= .01) { g.fillStyle = `rgba(74,138,36,${.35 + .65 * q})`; const s = Math.max(1.6 * pr / k, 13); g.fillRect(B[i].x - s / 2, B[i].y - s / 2, s, s); } }
       else { const p = this.shape(i); if (q >= .01) { g.fillStyle = `rgba(74,138,36,${.2 + .8 * q})`; g.fill(p, 'evenodd'); } if (bar) { g.strokeStyle = '#ffd9a8'; g.lineWidth = Math.max(1.2 * pr / k, .8); g.stroke(p); } }
     }
+    if (!this.region) { g.fillStyle = 'rgba(18,13,22,.72)'; g.fill(this.around || (this.around = this.towns())); }      // the first day: only Nice
+    const M = M0; if (M) for (const z of M.dead) { const x = Math.floor(sw.mid[z][0] / 600) * 600, y = Math.floor(sw.mid[z][1] / 600) * 600, c = this.gone[z] || (this.gone[z] = this.ground(z)); if (seen(x + 300, y + 300, 600)) { g.fillStyle = 'rgba(12,8,14,.62)'; g.fill(c); } }      // dead neighbourhoods
     g.lineCap = 'round';
     if (this.sound) this.noise(sim, now, k, tx, ty, g, pr); else for (const l of sim.onRoad) {                                         // the fuller the road, the redder
       const L = sw.links[l], u = sim.lane[l].length / sim.caps[l]; if (u < .3 || !seen(L.x, L.y, 400)) continue;
       g.strokeStyle = u > .85 ? '#ff4d3a' : u > .55 ? '#ff8f3a' : '#ffc95a'; g.lineWidth = Math.max(1.7 * pr / k, 4); g.stroke(this.linkPath(l));
     }
-    for (const b of sim.walls) if (b.s >= 10 && seen(b.x, b.y, 30)) for (const [c, q] of [['#1c1422', 7], [b.z > b.d && sim.t - b.hit < 90 ? '#ff4d3a' : b.done ? '#ffe14a' : '#ffe14a90', 4]]) { const z = Math.min(1, .35 + this.k); g.strokeStyle = c; g.lineWidth = Math.max(q * z * pr / k, q / 2); g.beginPath(); g.moveTo(b.ax, b.ay); g.lineTo(b.bx, b.by); g.stroke(); }
+    for (const b of sim.walls) if (b.s >= 10 && seen(b.x, b.y, 30)) for (const [c, q] of [['#1c1422', 7], [b.z > b.d && sim.t - b.hit < 90 ? '#ff4d3a' : b.army ? '#f4ebe4' : b.done ? '#ffe14a' : '#ffe14a90', 4]]) { const z = Math.min(1, .35 + this.k); g.strokeStyle = c; g.lineWidth = Math.max(q * z * pr / k, q / 2); g.beginPath(); g.moveTo(b.ax, b.ay); g.lineTo(b.bx, b.by); g.stroke(); }
+    if (this.sites && this.k > .12) { g.fillStyle = '#ffd9a8'; const r = Math.max(3, 3.2 * pr / k); for (const s of sw.sites) if (seen(s.x, s.y, 0)) { g.beginPath(); g.arc(s.x, s.y, r, 0, 7); g.fill(); } }      // where a street can be blocked
     if (selected >= 0) { g.strokeStyle = '#ffd9a8'; g.lineWidth = 4 * pr / k; g.stroke(this.shape(selected)); }
     g.setTransform(1, 0, 0, 1, 0, 0);
     if (this.k > .45) { const t = sim.focus ? sim.t + alpha : sim.lastCoarse + slide * sim.coarseDt, s = Math.max(2.4 * pr, 2 * k); g.fillStyle = '#f4ebe4'; for (const l of sim.onRoad) { const L = sw.links[l]; if (seen(L.x, L.y, L.len)) for (let q = 0; q < sim.lane[l].length; q++) { const p = sim.along(L, sim.carAt(l, q, t)); g.fillRect(tx + (p[0] + p[3] * 1.8) * k - s / 2, ty - (p[1] - p[2] * 1.8) * k - s / 2, s, s); } }
@@ -111,8 +126,13 @@ class Map2D {
       g.fillStyle = s.shut ? '#8c7f8a' : '#f4ebe4'; g.strokeStyle = '#1c1422'; g.lineWidth = 2 * pr; g.fillRect(x - R, y - R, 2 * R, 2 * R); g.strokeRect(x - R, y - R, 2 * R, 2 * R);
       if (n > 20 || s.shut || this.k > .15) word(s.name.replace(/^Nice /, '') + (s.shut ? ': closed' : n > 20 ? `: ${n.toLocaleString('en')} waiting` : ''), x, y + 17 * pr, 13, '#f4ebe4', n > 20);
     }
-    if (sim.army && this.k > .06) for (const b of sim.army) if (b.name && seen(b.x, b.y, 0)) word('Closed by the army', tx + b.x * k, ty - b.y * k - 12 * pr, 13, '#f4ebe4');
-    for (const [t, x, y] of AREAS) if (seen(x, y, 0)) word(t, tx + x * k, ty - y * k, 14, '#f4ebe4');
+    if (sim.army && this.k > .06) for (const b of sim.army) if (b.name && seen(b.x, b.y, 0)) word(this.k > .1 ? `Closed: ${b.name}` : 'Closed', tx + b.x * k, ty - b.y * k - 12 * pr, 13, '#f4ebe4');
+    if (M) {
+      for (const o of M.orders) { const x = tx + o.x * k, y = ty - o.y * k; if (!seen(o.x, o.y, 300)) continue; g.strokeStyle = '#ffd9a8'; g.lineWidth = 2 * pr; g.setLineDash([6 * pr, 4 * pr]); g.beginPath(); g.arc(x, y, Math.max(8 * pr, (o.r || 20) * k), 0, 7); g.stroke(); g.setLineDash([]); word(o.kind === 'wall' ? 'Barricade ordered' : 'Area to secure', x, y - Math.max(8 * pr, (o.r || 20) * k) - 5 * pr, 13, '#ffd9a8', true); }
+      if (this.k > .1) for (const z of M.dead) { const [x, y] = sw.mid[z]; if (seen(x, y, 0)) word('Dead neighbourhood', tx + x * k, ty - y * k, 13, '#a9d38c'); }
+      if (this.k > .012) M.towns.forEach((on, t) => { if (t && on && seen(...sw.townMid[t], 0)) word('Shut off by the army', tx + sw.townMid[t][0] * k, ty - sw.townMid[t][1] * k + 15 * pr, 12, '#f4ebe4'); });
+    }
+    for (const [t, x, y] of AREAS) if ((this.region || !sw.town[sw.nodeAt(x, y)]) && seen(x, y, 0)) word(t, tx + x * k, ty - y * k, 14, '#f4ebe4');
     if (this.k > .07) for (const v of sw.hills) if (seen(sw.nx[v], sw.ny[v], 0)) word(`▲ ${Math.round(sw.high[v])} m`, tx + sw.nx[v] * k, ty - sw.ny[v] * k, 12, '#e8cfa6');
     if (seen(-900, -1400, 0)) word('Baie des Anges', tx - 900 * k, ty + 1400 * k, 14, '#9cc3dc');
     g.textAlign = 'left';
@@ -147,10 +167,11 @@ class Map2D {
   people(sim, W, H, k, tx, ty, pr, alpha, slide) {   // written straight into pixels: there can be a hundred thousand
     const c = this.dots, g = c.getContext('2d'); if (c.width !== W || c.height !== H || !this.img) { c.width = W; c.height = H; this.img = g.createImageData(W, H); this.px = new Uint32Array(this.img.data.buffer); }
     const P = this.px, S = sim.street; P.fill(0);
+    const lie = sim.lying, near = this.k < .2 ? 1 : 2; for (let q = 0; q < lie.length; q++) { const i = lie[q], x = tx + sim.x[i] * k | 0, y = ty - sim.y[i] * k | 0; if (x >= 0 && y >= 0 && x < W - near && y < H - near) for (let a = 0; a < near; a++) for (let b = 0; b < near; b++) P[(y + a) * W + x + b] = 0xff2a6a3e; }      // zombies lying down: dim
     const city = this.k < .2, s = Math.max((city ? 1.3 : 2.1) * pr, k * 1.5), cls = this.cls && this.cls.length >= S.length ? this.cls : (this.cls = new Uint8Array(S.length * 2 + 64));
     for (let q = 0; q < S.length; q++) { const i = S[q], t = sim.state[i]; cls[q] = t === 2 ? 2 : t === 1 ? 3 : sim.kind[i] >= 3 ? sim.kind[i] + 1 : sim.aware[i] ? 1 : 0; }
     [[0xffffc08c, 1], [0xffffffff, city ? .9 : 1.2], [0xff4ae68a, city ? 1.5 : 1.2], [0xffb46cff, city ? 2 : 1.5], [0xff3c9aff, 1.8], [0xffff96b4, 1.8]].forEach(([col, m], n) => {
-      const d = Math.max(1, Math.round(s * m)), h = d >> 1;
+      const d = Math.max(1, Math.round(s * m * (this.living ? n === 2 ? .7 : 1.9 : 1))), h = d >> 1; if (this.living && n !== 2) col = n === 3 ? 0xffb46cff : 0xffffb458;      // "Show the living": they stand out, zombies step back
       for (let q = 0; q < S.length; q++) {
         if (cls[q] !== n) continue; const i = S[q], a = sim.fine[i] ? alpha : slide, x = (tx + (sim.px[i] + (sim.x[i] - sim.px[i]) * a) * k | 0) - h, y = (ty - (sim.py[i] + (sim.y[i] - sim.py[i]) * a) * k | 0) - h;
         if (x < 0 || y < 0 || x + d > W || y + d > H) continue;

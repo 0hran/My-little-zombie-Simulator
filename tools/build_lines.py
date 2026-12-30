@@ -104,8 +104,9 @@ def route(A, goal):                      # shortest way from the set A (node: me
             if c + l < D.get(m, 1e9): D[m] = c + l; prev[m] = k; heapq.heappush(H, (c + l, m))
     return None
 ST = {n: (x / 10, y / 10) for n, x, y in d["stations"]}
-LINES = [("Coast train", ["west", "Nice Saint-Augustin", "Nice-Ville", "Nice Riquier", "east"]), ("Paillon train", ["Nice-Ville", "Nice Pont Michel", "L'Ariane - La Trinité", "north"]),
-         ("Pine cone train", ["Nice - CP", "Gambetta", "Parc Impérial", "Saint-Philippe", "La Madeleine", "Crémat - Le P.A.L.", "Saint-Isidore", "Lingostière", "Bellet", "north"])]
+LINES = [("Coast train", ["west", "Saint-Laurent-du-Var", "Nice Saint-Augustin", "Nice-Ville", "Nice Riquier", "Villefranche-sur-Mer", "Beaulieu-sur-Mer", "east"]), ("Paillon train", ["Nice-Ville", "Nice Pont Michel", "L'Ariane - La Trinité", "La Trinité-Victor", "Drap - Cantaron", "Halte de Fontanil - Lycée de Drap", "north"]),
+         ("Pine cone train", ["Nice - CP", "Gambetta", "Parc Impérial", "Saint-Philippe", "La Madeleine", "Crémat - Le P.A.L.", "Saint-Isidore", "Lingostière", "Bellet", "Colomars - La Manda", "La Bédoule", "Castagniers", "Saint-Martin du Var",
+                             "Pont Charles Albert", "Baus Roux", "Plan-du-Var", "north"])]
 deg1 = [k for k in G if len(G[k]) == 1]
 for name, via in LINES:
     stops = []

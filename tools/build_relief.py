@@ -10,7 +10,7 @@ from PIL import Image
 
 LON0, LAT0 = 7.2702, 43.6972                     # same origin and scale as build_map.py
 KX, KY = 111320 * math.cos(math.radians(LAT0)), 111130
-Z, X0, X1, Y0, Y1, STEP = 14, 8518, 8525, 5972, 5980, 40
+Z, X0, X1, Y0, Y1, STEP = 14, 8514, 8528, 5963, 5980, 40
 folder = sys.argv[1]
 M = np.zeros(((Y1 - Y0 + 1) * 256, (X1 - X0 + 1) * 256))
 for x in range(X0, X1 + 1):

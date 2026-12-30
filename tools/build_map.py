@@ -62,7 +62,7 @@ def project(g):
     return shapely.transform(g, lambda c: (c - (LON0, LAT0)) * (KX, KY))
 
 
-WGS = box(7.165, 43.63, 7.345, 43.78)
+WGS = box(7.09, 43.63, 7.40, 43.90)
 
 
 def local(kind):
@@ -97,9 +97,13 @@ def ring(r):
     return res
 
 
-city = max((g for g, p in local("division_area") if name(p) == "Nice" and p["subtype"] == "locality" and p.get("class") == "land"),
-           key=lambda g: g.area)
-AREA = max(polys(city.buffer(150).buffer(-50)), key=lambda q: q.area)       # smooth out the jagged edge of the commune
+# Nice comes first; the others are the towns around it, from Saint-Laurent-du-Var and Carros up to Levens and round to Cap Ferrat
+TOWNS = ["Nice", "Saint-Laurent-du-Var", "La Gaude", "Saint-Jeannet", "Gattières", "Carros", "Colomars", "Castagniers", "Saint-Blaise", "Saint-Martin-du-Var",
+         "La Roquette-sur-Var", "Levens", "Aspremont", "Falicon", "Tourrette-Levens", "Saint-André-de-la-Roche", "Cantaron", "Drap", "La Trinité",
+         "Villefranche-sur-Mer", "Beaulieu-sur-Mer", "Saint-Jean-Cap-Ferrat"]
+land = {name(p): g for g, p in local("division_area") if name(p) in TOWNS and p["subtype"] == "locality" and p.get("class") == "land"}
+city = unary_union([land[t].buffer(1) for t in TOWNS])
+AREA = max(polys(city.buffer(150).buffer(-50)), key=lambda q: q.area)       # smooth out the jagged edge of the communes
 AREA = Polygon(AREA.exterior).simplify(8)
 shapely.prepare(AREA)
 VIEW = box(*AREA.buffer(250).bounds)
@@ -206,10 +210,8 @@ for g, p in local("land_use"):
     elif cls in ("runway", "taxiway", "apron"):
         layers["paved"].append(g)
 trees, artworks = [], []
-built = unary_union(bgeo)
-shapely.prepare(built)
 for g, p in local("land"):
-    if p["class"] == "tree" and AREA.contains(g) and not built.contains(g):
+    if p["class"] == "tree" and AREA.contains(g) and not len(tree.query(g, predicate="intersects")):
         spec = " ".join(str(v) for v in dict(p.get("source_tags") or []).values()).lower()
         trees.append((dm(g.x), dm(g.y), int(any(w in spec for w in ("palm", "phoenix", "washingtonia", "trachycarpus", "chamaerops")))))
     elif p["class"] == "beach" and g.intersects(VIEW):
@@ -393,9 +395,17 @@ say("raised bridges", len(raised), "raised street nodes", len(high), "tunnel nod
 road_nodes = len(nodes)
 say("street nodes", road_nodes, "edges", len(edges))
 
-blocked = unary_union([built, sea, *layers["water"]]).buffer(0.8)
+solid = [q for g in [*bgeo, sea, *layers["water"]] for q in polys(g)]
+st = STRtree(solid)
+
+
+def clear(g):                             # what is left of open ground between buildings and water
+    near = st.query(g)
+    return g.difference(unary_union([solid[k] for k in near]).intersection(g.buffer(5)).buffer(0.8)) if len(near) else g
+
+
 grid_nodes, spots = [], []
-for g in polys(unary_union(opens).intersection(AREA).difference(blocked)):
+for g in [q for o in polys(unary_union(opens).intersection(AREA)) for q in polys(clear(o))]:
     if g.area < 900:
         continue
     shapely.prepare(g)
@@ -415,14 +425,14 @@ for g in polys(unary_union(opens).intersection(AREA).difference(blocked)):
         for d in ((i + 1, j), (i + o, j + 1), (i - 1 + o, j + 1)):
             if d in ids and g.contains(LineString([np.array(nodes[a]) / 10, np.array(nodes[ids[d]]) / 10])):
                 edge(a, ids[d], OPEN, 0)
+say("open ground", len(grid_nodes))
 walk_nodes = sorted({v for (a, b), (c, _, lvl) in edges.items() if 1 < c < OPEN and not lvl for v in (a, b) if v not in high})
 pts = shapely.points(np.array([nodes[i] for i in walk_nodes]) / 10)
 rt = STRtree(pts)
-shapely.prepare(blocked)
 for a in set(grid_nodes):
     q0 = np.array(nodes[a]) / 10
     for q in rt.query(Point(q0).buffer(10)):
-        if not blocked.intersects(LineString([q0, np.array(nodes[walk_nodes[q]]) / 10])):
+        if not len(st.query(LineString([q0, np.array(nodes[walk_nodes[q]]) / 10]), predicate="dwithin", distance=.8)):
             edge(a, walk_nodes[q], OPEN, 0)
 
 walkable = lambda c: 1 < c <= OPEN
@@ -470,10 +480,10 @@ gates = [i for i in range(len(N)) if edge_line.distance(Point(N[i] / 10)) < .6]
 say("nodes", len(N), "edges", len(E), "gates", len(gates))
 
 # ---------------------------------------------------------------- doors, street barricade sites
-inside = built.buffer(-0.5)
-shapely.prepare(inside)
 P = shapely.points(N / 10)
-door_ids = [i for i in range(len(N)) if i in foot and i not in off_ground and not inside.contains(P[i])]
+hit_in = tree.query(P, predicate="intersects")
+deepin = {int(i) for i, b in zip(*hit_in) if bgeo[b].exterior.distance(P[i]) > .5}
+door_ids = [i for i in range(len(N)) if i in foot and i not in off_ground and i not in deepin]
 dt = STRtree([P[i] for i in door_ids])
 doors = [door_ids[int(k)] for k in dt.query_nearest(bgeo, all_matches=False)[1]]
 say("doors")
@@ -520,6 +530,14 @@ for i, (g, b) in enumerate(zip(bgeo, info)):
     blist.append(rec)
 
 
+town_tree = STRtree([land[t] for t in TOWNS])
+town = town_tree.query_nearest(shapely.points(N / 10), all_matches=False)[1]          # the town of every street corner, as runs of [town, how many]
+runs = []
+for t in town:
+    if runs and runs[-2] == int(t): runs[-1] += 1
+    else: runs += [int(t), 1]
+
+
 def deltas(a):
     a = np.asarray(a)
     return np.diff(a, prepend=0).tolist()
@@ -540,7 +558,7 @@ data = dict(
     gates=gates, spots=sorted({new[v] for v in spots if v in new and new[v] in foot}),
     sites=[deltas([s[0] for s in sites]), [s[1] - s[0] for s in sites], [s[2] for s in sites], [s[3] for s in sites]],
     schools=[i for i, p in enumerate(bprops) if name(p) and SCHOOL.search(name(p)) and not re.search("ancien", name(p), re.I)],
-    stations=[[n, dm(c.x), dm(c.y)] for n, c in stations], stops=labels)
+    towns=[TOWNS, runs], stations=[[n, dm(c.x), dm(c.y)] for n, c in stations], stops=labels)
 with open(out, "w") as fh:
     fh.write("{\n" + ",\n".join(f"{json.dumps(k)}:{json.dumps(v, ensure_ascii=False, separators=(',', ':'))}" for k, v in data.items()) + "\n}\n")
 say("written", {k: f"{len(json.dumps(v, separators=(',', ':'))) / 1e6:.2f} MB" for k, v in data.items()})

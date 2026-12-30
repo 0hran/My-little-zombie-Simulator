@@ -8,7 +8,7 @@ const num = n => n.toLocaleString('en');
 const COLORS = { safe: 'var(--alive)', bitten: 'var(--bitten)', zombies: 'var(--zombie)' };
 let world, link, sim, d3, map, homes, staged = 0, chased = 0, tick = 0, selected = -1, who = -1, playing = true, speed = 60, last = 0, asked = 0, jump = 0, jumpEvent = false, opts = {}, view = 'both', dirty = 0, fast = false;
 
-function shares() { if (d3) d3.updateBuildings(sim.live, sim.ill, selected); }
+function shares() { if (d3) d3.updateBuildings(sim.live, sim.ill, selected, sim.bare); }
 const refresh = () => { shares(); panel(); cast(); stats(); };
 /* ---- the one area shown in 3D and simulated in detail ---- */
 function stage(x, y) {
@@ -21,9 +21,9 @@ function look(x, y, dist, now) {       // point the 3D camera somewhere, moving 
   if (Math.max(Math.abs(x - s.x), Math.abs(y - s.y)) > 300) { if (!now && performance.now() - staged < 6000) return; stage(x, y); }
   if (d3) d3.focus(x, y, dist);
 }
-function start(from) {                 // the engine makes a new city; `ready` goes on when it is there
+function start(from, resume) {                 // the engine makes a new city; `ready` goes on when it is there
   if (world.stage.x || world.stage.y !== 40) { world.setStage(0, 40); if (d3 && sim) d3.stage(); }
-  jump = from; jumpEvent = false; chosen = ''; who = selected = cam = -1; link.start({ ...opts });
+  jump = from; jumpEvent = false; chosen = ''; who = selected = cam = -1; nice = false; link.start({ ...opts }, resume);
 }
 function ready(s) {
   sim = s; $('where').textContent = 'Masséna'; $('few').hidden = sim.o.density >= 100; $('few').textContent = `${Math.round(sim.o.density)}% of the population simulated`;
@@ -31,7 +31,56 @@ function ready(s) {
   for (let i = 0; i < sim.people; i++) if (sim.home[i] >= 0) { const k = sim.home[i] * 10000 + sim.homeUnit[i]; homes.has(k) ? homes.get(k).push(i) : homes.set(k, [i]); }
   if (d3) d3.reset(sim); look(0, 0, 190, true); chart.at = -1;
   arm(false); $('begin').hidden = false; $('beginb').querySelectorAll('button').forEach(b => { b.disabled = false; }); followPerson(-1); setFollow(true); play(false); shares(); panel(); cast();
+  if (sim.resumed) { jump = 0; opts = { ...sim.o, start: 'none' }; delete opts.origin; $('incub').value = opts.incubation; $('begin').hidden = sim.zero >= 0; note(`Your run goes on from ${stamp(sim.t)}. Press Play.`); if (sim.zero >= 0 && sim.loc[sim.zero] !== Z.AWAY) look(sim.x[sim.zero], sim.y[sim.zero], 110, true); }
 }
+let noted = 0; function note(t) { $('hint').hidden = false; $('hint').textContent = t; clearTimeout(noted); noted = setTimeout(() => { $('hint').hidden = !armed && !aimed; }, 7000); }
+/* ---- countermeasures ---- */
+let aimed = '';                        // an order that waits for a place on the map
+const AIM = { area: 'Click the place that soldiers should secure.', wall: 'Click the street to block.', food: 'Click where the helicopter should drop food.', build: 'Click the street to block. The dots show where it is easiest.' }, WHY = { nobody: 'There are no soldiers in this run.', nowhere: 'There is no street here.', dead: 'This is a dead neighbourhood: soldiers do not go in.', none: 'Nothing can be done here.', busy: 'Nobody is free for this now.', away: 'This person cannot do it now.', far: 'That street is out of reach.', stands: 'A barricade already stands there.' };
+const aim = w => { arm(false); aimed = w; map.sites = w === 'wall' || w === 'build'; clearTimeout(noted); $('hint').hidden = !w; $('hint').textContent = AIM[w] || ''; $('maph').textContent = AIM[w] || 'Click the map to show that place in 3D'; if (w && innerWidth <= 800) $('map').scrollIntoView({ block: 'center' }); };
+async function order(what, x, y) { const r = await link.call('order', what, x, y); commands(); refresh(); if (AIM[what]) { if (r === true) aim(''); note(r === true ? 'The order is given.' : WHY[r] || 'Not possible.'); } link.call('keep'); }
+let builder = -1;                      // the person who will build the barricade
+function place(x, y) {
+  if (!aimed) return false; if (aimed !== 'build') { order(aimed, x, y); return true; }
+  link.call('build', builder, x, y).then(r => { if (r === true) aim(''); note(r === true ? `${sim.name[builder]} sets off to block that street.` : WHY[r] || 'Not possible.'); refresh(); }); return true;
+}
+function askBuild(i) {                 // the viewer picks the street on the map, or on the ground in 3D
+  builder = i; if (view === 'd3' || document.body.classList.contains('news') || !document.body.classList.contains('focus')) { news(false); document.querySelector('[data-v="both"]').click(); }
+  aim('build'); map.show(sim.x[i], sim.y[i], Math.min($('cv').clientWidth || 500, $('cv').clientHeight || 500) / 700);
+}
+/* ---- the news feed ---- */
+const VOICE = { 'City hall': '#ffd9a8', Police: '#4a8fe0', Army: '#8ae64a', Transport: '#7fe3e0', Neighbours: '#ffe14a', Witness: '#e0559a' }; let only = '';
+function news(open) { document.body.classList.toggle('news', open); $('feedb').setAttribute('aria-pressed', open); feed.at = -1; if (open) { feed(); if (innerWidth <= 800) $('feed').scrollIntoView(); } }
+function feed() {
+  if (!document.body.classList.contains('news')) return; const l = sim.posts, key = (l.length ? l.at(-1).t + l.at(-1).text : '') + l.length + only; if (feed.at === key) return; feed.at = key;
+  $('feedf').innerHTML = ['', ...Object.keys(VOICE)].map(v => `<button data-w="${v}" aria-pressed="${v === only}">${v || 'All'}</button>`).join('');
+  const list = l.filter(p => !only || p.who === only).slice(-150).reverse(); $('posts').replaceChildren(...(list.length ? list : [{ who: '', text: 'Nothing yet.' }]).map(p => {
+    const li = document.createElement('li'), d = document.createElement('div'), q = document.createElement('p'); q.textContent = p.text; if (p.who) { const i = document.createElement('i'), b = document.createElement('b'), t = document.createElement('time'); i.style.background = VOICE[p.who]; b.textContent = p.who; t.textContent = stamp(p.t); d.append(i, b, t); } li.append(d, q);
+    if (p.x !== undefined) { const b = document.createElement('button'); b.textContent = 'Go there'; b.dataset.x = p.x; b.dataset.y = p.y; li.append(b); } return li; }));
+}
+$('feedb').onclick = () => { const on = !document.body.classList.contains('news'); if (on) side(false); news(on); };
+$('feedf').onclick = e => { const b = e.target.closest('button'); if (b) { only = b.dataset.w; feed(); } };
+$('posts').onclick = e => { const b = e.target.closest('button'); if (b) visit(+b.dataset.x, +b.dataset.y); };
+function commands() {
+  const m = sim.sums.measures, dead = num(m.shootAt), begun = sim.zero >= 0;
+  const row = (t, d, b, w, off) => `<div class="do"><div><b>${t}</b><span>${d}</span></div><button data-o="${w}"${off ? ' disabled' : ''}>${b}</button></div>`;
+  const gun = (v, who) => v === true ? 'They shoot at zombies. Shots are loud and draw more of them.' : v === false ? 'They hold their fire.' : `${who} wait for the order. It comes by itself after ${dead} dead.`;
+  $('cmds').textContent = begun ? 'You decide how to fight the epidemic, or you leave it to the authorities.' : 'The outbreak has not started yet. You can already prepare the city.';
+  const html = `<section><h3>People</h3>` + row('Warn the whole city', m.alarm ? 'Everyone has been warned.' : 'People go home and hide. The police are called.', m.alarm ? 'Done' : 'Warn everyone', 'alarm', m.alarm) +
+    row('Curfew', m.curfew ? 'In force. People with little trust ignore it.' : 'No more school, work or outings. People with little trust ignore it.', m.curfew ? 'End the curfew' : 'Start the curfew', m.curfew ? 'curfew-off' : 'curfew-on') +
+    row('Food by helicopter', m.food ? `The helicopter is back in ${Math.ceil(m.food / 3600)} h.` : 'Five days of food for everybody at home within 250 m. Very loud.', 'Choose the place', 'food', m.food > 0) +
+    `</section><section><h3>Roads and trains</h3>` + row('Close every road out of Nice', m.closed ? 'Closed: the Var bridges, the A8, the road to the Mercantour, Villefranche and all the others.' : 'The Var bridges, the A8, the road to the Mercantour, Villefranche and all the others. Nobody gets in or out by road.', m.closed ? 'Done' : 'Close the roads', 'close', m.closed) +
+    row('Trains', m.rail ? 'They run and can carry the infection.' + (m.blocked.length ? ` Blocked by an infested train: ${m.blocked.join(', ')}.` : '') : 'Stopped by your order.', m.rail ? 'Stop them' : 'Let them run', m.rail ? 'trains-stop' : 'trains-run') +
+    row('Trams', m.tram ? 'They run and can carry the infection.' + (m.tramEnd ? ` They stop by themselves after ${num(m.tramEnd)} infected.` : '') : 'They do not run.', m.tram ? 'Stop them' : 'Let them run', m.tram ? 'trams-stop' : 'trams-run') +
+    `</section><section><h3>Police</h3>` + row('Police officers', !m.cops ? 'There are none in this run.' : m.police === 2 ? 'They are in the city.' : m.police ? 'On their way.' : 'They come 15 minutes after the warning.', m.police === 2 ? 'Done' : 'Call them now', 'police-call', m.police === 2 || !m.cops) + row('Police guns', gun(m.fireP, 'Officers'), m.fireP ? 'Hold fire' : 'Shoot now', m.fireP ? 'police-hold' : 'police-fire') +
+    `</section><section><h3>Army</h3>` + row('Soldiers', !m.soldiers ? 'There are none in this run.' : m.army ? `They block the streets around contaminated areas. ${m.free} teams are free for your orders.` : 'They come when the roads are closed, or when you call them.', m.army ? 'Done' : 'Call them now', 'army-call', m.army || !m.soldiers) + row('Army guns', gun(m.fireA, 'Soldiers'), m.fireA ? 'Hold fire' : 'Shoot now', m.fireA ? 'army-hold' : 'army-fire') +
+    row('Secure an area', 'Soldiers block all the streets around the place you choose.', 'Choose the place', 'area', !m.soldiers) + row('Block a street', 'One team builds a barricade and holds it.', 'Choose the street', 'wall', !m.soldiers) + '</section>' +
+    (m.orders.length ? '<section><h3>Your orders to the army</h3>' + m.orders.map(o => row(o.kind === 'wall' ? 'Block a street' : 'Secure an area', `Near ${Map2D.area(o.x, o.y)}. ${o.done} of ${o.teams} teams have their barricade ready.`, 'Cancel', 'cancel:' + o.id)).join('') + '</section>' : '');
+  if (html !== commands.was) { commands.was = html; $('cmd').innerHTML = html; }                // only when something changed: a button must not vanish under the pointer
+}
+$('cmdb').onclick = () => { aim(''); link.call('sync').then(() => { commands(); $('cmdd').showModal(); }); };
+$('cmdc').onclick = () => $('cmdd').close();
+$('cmd').onclick = e => { const b = e.target.closest('[data-o]'); if (!b) return; const [w, id] = b.dataset.o.split(':'); if (AIM[w]) { $('cmdd').close(); if (view === 'd3' && innerWidth > 800) document.querySelector('[data-v="both"]').click(); aim(w); } else order(w, id ? +id : undefined); };
 /* ---- who has the virus first, and giving it to someone later ---- */
 let chosen = '', armed = false;        // place picked while the morning is still being computed; armed = the next person clicked gets the virus
 function begun() {                     // the outbreak has a patient zero
@@ -39,10 +88,10 @@ function begun() {                     // the outbreak has a patient zero
   setFollow(true); look(sim.x[z], sim.y[z], 110, true); if (d3) d3.follow = true; play(true); refresh();
 }
 async function begin(where) { if (await link.call('begin', where)) begun(); }
-function arm(on) { armed = on; $('virus').setAttribute('aria-pressed', on); $('hint').hidden = !on; $('hint').textContent = 'Click a person in the street, or a building to see who is inside.'; }
+function arm(on) { if (on) aimed = ''; armed = on; $('virus').setAttribute('aria-pressed', on); $('hint').hidden = !on; $('hint').textContent = 'Click a person in the street, or a building to see who is inside.'; }
 async function infect(i) { const r = await link.call('infect', i); if (!r) return; arm(false); if (r === 'first') { selected = who = -1; begun(); } else refresh(); }
 
-function play(on) { playing = on; $('play').textContent = sim && sim.t >= sim.end ? 'Play again' : on ? 'Pause' : 'Play'; }
+function play(on) { if (playing && !on && sim && sim.zero >= 0) link.call('keep'); playing = on; $('play').textContent = sim && sim.t >= sim.end ? 'Play again' : on ? 'Pause' : 'Play'; }
 let cam = -1, own = false;             // person the camera follows; own = the viewer picked the angle
 function followPerson(i) {
   cam = i; own = false; if (d3) d3.chosen = who >= 0 ? who : i;
@@ -184,6 +233,7 @@ $('bld').addEventListener('click', e => {
   const c = e.target.closest('[data-c]');
   if (e.target.closest('[data-follow]')) { followPerson(cam === who ? -1 : who); panel(); cast(); return; }
   if (e.target.closest('[data-track]')) { if (cam === who) followPerson(-1); link.call('track', who, !sim.diaries.has(who)).then(refresh); return; }
+  if (c && +c.dataset.c === 9) { askBuild(who); return; }
   if (c && who >= 0) { link.call('choose', who, +c.dataset.c).then(refresh); return; }
   if (e.target.closest('.x')) select(-1);
   if (e.target.closest('[data-virus]')) { infect(who); return; }
@@ -220,7 +270,7 @@ function loop(now) {
   const g = d3 && d3.ctl.target;
   if (g && !d3.focusAt && now - staged > 1500 && !held) { const s = world.stage; if (Math.max(Math.abs(g.x - s.x), Math.abs(-g.z - s.y)) > 340) stage(g.x, -g.z); }      // the viewer moved on: the area follows
   if (now - chased > 250) { chased = now; chase(); }
-  if (sim.fresh || !dirty) { sim.fresh = false; dirty = 1; stats(); doing(); cast(); shares(); if ((selected >= 0 || who >= 0) && !$('bld').matches(':active')) panel(); }
+  if (sim.fresh || !dirty) { sim.fresh = false; dirty = 1; stats(); doing(); cast(); shares(); feed(); extent(); if ($('cmdd').open && !$('cmd').matches(':active')) commands(); if ((selected >= 0 || who >= 0) && !$('bld').matches(':active')) panel(); }
   if (sim.history.length !== chart.at || svg.clientWidth !== chart.w) { chart.at = sim.history.length; chart.w = svg.clientWidth; chart(); }
   const acc = sim.acc + (playing && !jump && !jumpEvent ? Math.max(0, now - sim.got) / 1000 * speed : 0);      // between two answers the picture goes on by itself
   const alpha = Math.min(1, acc), slide = Math.max(0, Math.min(1, (sim.t - sim.lastCoarse + acc) / sim.coarseDt));
@@ -244,28 +294,35 @@ const visit = (x, y) => { followPerson(-1); setFollow(false); const s = world.st
 $('area').innerHTML = '<option value="">Switch to…</option>' + AREAS.map((a, i) => `<option value="${i}">${a[0]}</option>`).join('');
 $('area').onchange = e => { const a = AREAS[+e.target.value]; if (e.target.value !== '') { visit(a[1], a[2]); $('where').textContent = a[0]; } };
 $('fit').onclick = () => map.fit();
-$('soundb').onclick = () => { map.sound = !map.sound; $('soundb').setAttribute('aria-pressed', map.sound); $('ear').hidden = !map.sound; if (map.sound) link.call('sync').then(() => { map.heard = 0; }); };
+let nice = false;                       // the viewer has said no; the button on the map stays
+const widen = async () => { nice = true; if (await link.call('order', 'region')) { map.user = false; map.region = map.whole = true; note('The map now covers the towns around Nice.'); } refresh(); extent(); };
+function extent() { const m = sim.sums.measures; $('wide').hidden = nice || !m.canWiden; $('wideb').hidden = !m.canWiden || !nice; $('fit').textContent = m.region ? 'City or region' : 'Whole city'; for (const o of $('area').options) { const a = AREAS[+o.value]; if (o.value !== '' && a.town) o.hidden = o.disabled = !m.region; } }
+$('wideb').onclick = $('widey').onclick = widen; $('widen').onclick = () => { nice = true; extent(); };
+$('liveb').onclick = () => { map.living = !map.living; if (d3) d3.living = map.living; $('liveb').setAttribute('aria-pressed', map.living); $('livek').hidden = !map.living; if (map.living && map.sound) $('soundb').click(); shares(); };
+$('soundb').onclick = () => { map.sound = !map.sound; $('soundb').setAttribute('aria-pressed', map.sound); $('ear').hidden = !map.sound; if (map.sound && map.living) $('liveb').click(); if (map.sound) link.call('sync').then(() => { map.heard = 0; }); };
 $('zoomin').onclick = () => map.show(world.stage.x, world.stage.y, Math.min($('cv').clientWidth, $('cv').clientHeight) / 1150);
 $('tableb').onclick = () => { table(); $('tabled').showModal(); };
 $('tclose').onclick = () => $('tabled').close();
 const side = open => { document.body.classList.toggle('focus', !open); $('lowb').textContent = open ? 'Hide lower panels' : 'Show lower panels'; $('lowb').setAttribute('aria-expanded', open); chart.w = 0; dirty = 0; };      // on the right, in place of the 2D map
-$('lowb').onclick = () => side(document.body.classList.contains('focus'));
-$('views').addEventListener('click', e => { if (e.target.dataset.v && e.target.dataset.v !== 'd3') side(false); });      // asking for the map puts the panel away
-const F = { lethal: ['lethal', v => v + '%'], kill: ['kill', v => v == 0 ? 'never' : `×${(v / 100).toFixed(1)}`], runspeed: ['runSpeed', v => `${(+v).toFixed(1)} m/s`], speed: ['zombieSpeed', v => `${(+v).toFixed(1)} m/s`], police: ['police', v => num(+v)], alarm: ['alarm', v => num(+v)], soldiers: ['soldiers', v => num(+v)], army: ['army', v => v == 0 ? 'never' : num(+v)], exodus: ['exodus', v => v + '%'], cars: ['cars', v => v + '%'], trains: ['trains', v => v == 0 ? 'none' : v], seats: ['seats', v => num(+v)], cardio: ['cardio', v => v], trust: ['trust', v => v], bravery: ['bravery', v => v], outnumber: ['outnumber', v => `${v} to 1`], pantry: ['pantry', v => `${v} days`], flee: ['flee', v => v + '%'], curious: ['curious', v => v + '%'], blindp: ['blindP', v => v + '%'], blinddays: ['blindDays', v => v == 1 ? '1 day' : `${v} days`] };
+$('lowb').onclick = () => { news(false); side(document.body.classList.contains('focus')); };
+$('views').addEventListener('click', e => { if (e.target.dataset.v && e.target.dataset.v !== 'd3') { side(false); news(false); } });      // asking for the map puts the panel away
+const F = { lethal: ['lethal', v => v + '%'], kill: ['kill', v => v == 0 ? 'never' : `×${(v / 100).toFixed(1)}`], runspeed: ['runSpeed', v => `${(+v).toFixed(1)} m/s`], speed: ['zombieSpeed', v => `${(+v).toFixed(1)} m/s`], police: ['police', v => num(+v)], alarm: ['alarm', v => num(+v)], soldiers: ['soldiers', v => num(+v)], tramend: ['tramEnd', v => v == 0 ? 'never' : num(+v)], garrison: ['garrison', v => v == 0 ? 'none' : v + '%'], shootat: ['shootAt', v => v == 0 ? 'the first' : num(+v)], army: ['army', v => v == 0 ? 'never' : num(+v)], exodus: ['exodus', v => v + '%'], cars: ['cars', v => v + '%'], trains: ['trains', v => v == 0 ? 'none' : v], seats: ['seats', v => num(+v)], cardio: ['cardio', v => v], trust: ['trust', v => v], bravery: ['bravery', v => v], outnumber: ['outnumber', v => `${v} to 1`], pantry: ['pantry', v => `${v} days`], flee: ['flee', v => v + '%'], curious: ['curious', v => v + '%'], blindp: ['blindP', v => v + '%'], blinddays: ['blindDays', v => v == 1 ? '1 day' : `${v} days`] };
 const mix = [1, 2, 3, 4, 11, 6, 10, 9, 5];
 $('mix').innerHTML = mix.map(c => `<label>${Z.CHOICES[c]} <output id="o-c${c}"></output><input id="c${c}" type="range" min="0" max="100" step="1"></label>`).join('');
 const mixf = [0, 1, 2, 3];
 $('mixf').innerHTML = mixf.map(c => `<label>${Z.FOODWAYS[c]} <output id="o-f${c}"></output><input id="f${c}" type="range" min="0" max="100" step="1"></label>`).join('');
 const say = () => { const sf = mixf.reduce((s, c) => s + +$('f' + c).value, 0); for (const c of mixf) $('o-f' + c).textContent = sf ? Math.round($('f' + c).value / sf * 100) + '%' : '0%'; const sum = mix.reduce((s, c) => s + +$('c' + c).value, 0); for (const c of mix) $('o-c' + c).textContent = sum ? Math.round($('c' + c).value / sum * 100) + '%' : '0%'; $('o-iso').textContent = $('iso').value + '%'; for (const k in F) $('o-' + k).textContent = F[k][1]($(k).value); const m = +$('blind').value; $('l-blindp').hidden = m < 2; $('l-blinddays').hidden = m < 3; };
 function fill(o) {
-  for (const k in F) $(k).value = o[F[k][0]]; $('alert').checked = o.alert; for (const c of mix) $('c' + c).value = o.choices[c]; $('iso').value = o.isolate; for (const c of mixf) $('f' + c).value = o.foodways[c]; $('days').value = o.days; $('density').value = o.density; $('rot').value = o.rot; $('run').value = o.runDays; $('blind').value = o.blind; $('seed').value = o.seed;
+  for (const k in F) $(k).value = o[F[k][0]]; $('alert').checked = o.alert; $('stay').checked = o.stay; $('lie').value = o.lie; for (const c of mix) $('c' + c).value = o.choices[c]; $('iso').value = o.isolate; for (const c of mixf) $('f' + c).value = o.foodways[c]; $('days').value = o.days; $('density').value = o.density; $('rot').value = o.rot; $('run').value = o.runDays; $('blind').value = o.blind; $('seed').value = o.seed;
   say();
 }
 $('form').oninput = say;
 $('setb').onclick = () => { fill({ ...Z.DEFAULTS, ...opts }); $('setd').showModal(); };
 $('defaults').onclick = () => { fill({ ...Z.DEFAULTS, density: light }); };
 $('cancel').onclick = () => $('setd').close();
-$('form').onsubmit = e => { e.preventDefault(); for (const k in F) opts[F[k][0]] = +$(k).value; opts.alert = $('alert').checked; opts.choices = Z.DEFAULTS.choices.map((v, c) => mix.includes(c) ? +$('c' + c).value : v); opts.blind = +$('blind').value; opts.isolate = +$('iso').value; opts.foodways = mixf.map(c => +$('f' + c).value); opts.days = +$('days').value; opts.density = +$('density').value; opts.rot = +$('rot').value; opts.runDays = +$('run').value; opts.seed = +$('seed').value || 1; $('setd').close(); start(8380); };
+function read() { for (const k in F) opts[F[k][0]] = +$(k).value; opts.alert = $('alert').checked; opts.choices = Z.DEFAULTS.choices.map((v, c) => mix.includes(c) ? +$('c' + c).value : v); opts.blind = +$('blind').value; opts.isolate = +$('iso').value; opts.foodways = mixf.map(c => +$('f' + c).value); opts.days = +$('days').value; opts.density = +$('density').value; opts.rot = +$('rot').value; opts.runDays = +$('run').value; opts.seed = +$('seed').value || 1; opts.stay = $('stay').checked; opts.lie = +$('lie').value; $('setd').close(); }
+$('form').onsubmit = async e => { e.preventDefault(); read(); const { start: _, origin, incubation, ...o } = opts, late = await link.call('apply', o); Object.assign(sim.o, Object.fromEntries(Object.entries(o).filter(([k]) => !Z.NEXT.includes(k)))); sim.end = sim.o.days * Z.DAY; note(late.length ? 'Applied. The settings marked “next run” wait for a new run.' : 'Applied to this run.'); refresh(); };
+$('again').onclick = () => { read(); start(8380); };
 document.addEventListener('keydown', e => { if (e.code === 'Space' && !e.target.closest('button,input,select,dialog')) { e.preventDefault(); $('play').click(); } });
 new ResizeObserver(() => { chart.w = 0; }).observe(svg);
 
@@ -280,7 +337,9 @@ async function boot(saved) {
   if (opts.incubation) $('incub').value = opts.incubation; else opts.incubation = +$('incub').value;
   const raw = await (await fetch('data/nice.json')).arrayBuffer(); world = new Z.World(JSON.parse(new TextDecoder().decode(raw)));
   link = new ZLink(world, { ready, step }, () => ({ ids: [who, cam], sel: selected, sound: !!map.sound })); const opened = link.open(raw);
+  for (const a of AREAS) a.town = world.town[world.nodeAt(a[1], a[2])] > 0;
   map = new Map2D($('cv'), world, (x, y, b) => {
+    if (place(x, y)) return;
     let p = -1; if (map.k > .5) { let bd = (10 / map.k) ** 2; for (const i of sim.street) { const d = (sim.x[i] - x) ** 2 + (sim.y[i] - y) ** 2; if (d < bd) { bd = d; p = i; } } }
     visit(x, y); if (p >= 0) pickPerson(p); else select(b);
   });
@@ -292,9 +351,10 @@ async function boot(saved) {
     for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { held = false; });
     c.addEventListener('pointerdown', e => { held = true; p = [e.clientX, e.clientY]; if (cam >= 0) own = true; else setFollow(false); });
     c.addEventListener('wheel', () => { if (cam >= 0) own = true; else setFollow(false); }, { passive: true });
-    c.addEventListener('pointerup', e => { if (p && Math.hypot(e.clientX - p[0], e.clientY - p[1]) < 5) { const q = d3.person(e.clientX, e.clientY); q >= 0 ? pickPerson(q) : select(d3.pick(e.clientX, e.clientY)); } p = null; });
+    c.addEventListener('pointerup', e => { if (p && Math.hypot(e.clientX - p[0], e.clientY - p[1]) < 5) { if (aimed) { const g = d3.spot(e.clientX, e.clientY); if (g) place(...g); p = null; return; } const q = d3.person(e.clientX, e.clientY); q >= 0 ? pickPerson(q) : select(d3.pick(e.clientX, e.clientY)); } p = null; });
   }
-  await opened; start(8380);         // the page opens at 08:19, and waits for the viewer to say where it starts
+  document.addEventListener('visibilitychange', () => { if (document.hidden && sim && sim.zero >= 0) link.call('keep'); });
+  await opened; start(8380, true);         // the page opens at 08:19, and waits for the viewer to say where it starts
   window.app = { get sim() { return sim; }, get d3() { return d3; }, map, select, stage, visit, link, jump: t => { jump = t; } };
   last = performance.now(); requestAnimationFrame(loop);
 }

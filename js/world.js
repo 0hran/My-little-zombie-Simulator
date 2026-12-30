@@ -21,7 +21,7 @@ class World {
     this.tables = new Map(); this.locals = new Map(); this.carTables = new Map(); this.full = new Set();
     this.hills = this.R ? this.hilltops() : [];
     if (this.R) for (const t of [...d.rail, ...d.tram]) if (t.z) { const n = t.z.length, g = t.z.map((_, i) => this.alt(t.p[2 * i], t.p[2 * i + 1])); this.level(g, t.z, t.z.map((_, i) => i && i < n - 1 ? [i, i - 1, i + 1] : [i])); }
-    this.setStage(0, 40); if (this.setLines) this.setLines();
+    this.SQ = 128; this.SQN = 128 * 160; this.setStage(0, 40); if (this.setTowns) this.setTowns(); if (this.setLines) this.setLines();
   }
   decode(raw) {
     const abs = (r, ox = 0, oy = 0) => { const a = new Array(r.length); let x = ox, y = oy; for (let i = 0; i < r.length; i += 2) { a[i] = (x += r[i]) / 10; a[i + 1] = (y += r[i + 1]) / 10; } return a; };
@@ -41,7 +41,7 @@ class World {
     const track = q => { const over = new Set(q[2]); return q[0].map((r, i) => ({ p: abs(r), z: q[1][i] ? q[1][i].map(v => v / 10) : null, over: over.has(i), under: false })).concat(q[3].map(r => ({ p: abs(r), z: null, over: false, under: true }))); };
     return { origin: raw.origin, buildings, layers, area, zone: [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)], window: raw.view, rail: track(raw.rail), tram: track(raw.tram),
       trees: tx.map((x, i) => [x / 10, ty[i] / 10, palm.has(i) ? 1 : 0]), artworks: raw.artworks.map(a => [a[0] / 10, a[1] / 10, a[2]]), gates: raw.gates, spots: raw.spots, schools: raw.schools,
-      stations: raw.stations.map(s => ({ name: s[0], x: s[1] / 10, y: s[2] / 10 })), stops: raw.stops, lines: raw.lines };
+      stations: raw.stations.map(s => ({ name: s[0], x: s[1] / 10, y: s[2] / 10 })), stops: raw.stops, lines: raw.lines, towns: raw.towns };
   }
 
   /* ---------------- relief ---------------- */
@@ -143,7 +143,7 @@ class World {
   }
   /* Quickest ways on foot to a set of nodes, slopes counted, as the number of the edge to take from each node; Dial's algorithm in decimetres. */
   spread(sources, limit, table, local) {
-    const { off, to, cost, dist, dstamp, chain, heads, zone, li } = this, st = ++this.stamp, z = local ? zone[sources[0]] : -1;
+    const { off, to, cost, dist, dstamp, chain, heads, zone, li, shutE } = this, st = ++this.stamp, T = this.home0 ? this.town : null, z = local ? zone[sources[0]] : -1;
     let left = 0;
     const put = (v, d) => { const b = d & 511; chain[v] = heads[b]; heads[b] = v; left++; };
     for (const s of sources) { dist[s] = 0; dstamp[s] = st; put(s, 0); }
@@ -152,7 +152,7 @@ class World {
       while (v >= 0) {
         const nxt = chain[v]; left--;
         if (dist[v] === d) for (let e = off[v]; e < off[v + 1]; e++) {
-          const w = to[e]; if (local && zone[w] !== z) continue;
+          const w = to[e]; if ((local && zone[w] !== z) || (shutE && shutE[e]) || (T && T[w])) continue;
           const q = d + cost[e];
           if (dstamp[w] === st && dist[w] <= q) continue;
           const again = dstamp[w] === st;                                 // the entry queued with a longer distance has to go
@@ -167,22 +167,13 @@ class World {
     if (left) heads.fill(-1);
     return table;
   }
-  /* The crossings of the Var, on the western edge: Pont Napoléon III by the sea, the motorway, and the M6202 bis. Shut or open again. */
-  shutVar(shut) {
-    if (!this.varLinks) {
-      const west = n => this.nx[n] < -5400 && this.ny[n] < 2000; this.allExits = this.exits; this.varGates = this.exits.filter(west); this.varIn = new Set(this.entries.filter(l => west(this.links[l].a)));
-      this.varLinks = this.links.filter(l => (l.exit && west(l.b)) || this.varIn.has(l.id)).map(l => l.id); this.varShut = false;
-    }
-    if (shut === this.varShut) return; this.varShut = shut;
-    for (const g of this.varGates) this.isGate[g] = shut ? 0 : 1; this.exits = shut ? this.allExits.filter(g => !this.varGates.includes(g)) : this.allExits;
-    this.tables.delete(GATE); this.full.delete(GATE);
-  }
   far(z, all) {
-    let t = this.tables.get(z);
-    if (!t || (all && !this.full.has(z))) {
+    const nice = z !== GATE && !!this.town && this.town[this.zoneNodes[z][0]] === 0, key = all && nice ? -10 - z : z; let t = this.tables.get(key);      // two tables for a place in Nice, so that the way does not depend on who asked before
+    if (!t || (all && !nice && !this.full.has(z))) {
       t = new Uint8Array(this.n).fill(255);
-      this.spread(z === GATE ? this.exits : this.zoneNodes[z], all || z === GATE ? 1e9 : 26000, t);
-      if (all || z === GATE) this.full.add(z); this.tables.set(z, t);
+      this.home0 = nice && !all;      // on the way to a place in Nice nobody makes a detour through another town
+      this.spread(z === GATE ? this.exits : this.zoneNodes[z], all || z === GATE || nice ? 1e9 : 26000, t);
+      this.home0 = false; if (all || z === GATE) this.full.add(z); this.tables.set(key, t);
     }
     return t;
   }
@@ -245,7 +236,7 @@ class World {
       if (k0 > D[v]) continue;
       const back = L[v];
       for (const u of this.linkTo.get(back.a) || NONE) {
-        const l = L[u], uturn = l.a === back.b && this.linkFrom.get(back.a).length > 1; if (uturn || l.exit) continue;
+        const l = L[u], uturn = l.a === back.b && this.linkFrom.get(back.a).length > 1; if (uturn || l.exit || (this.shutL && this.shutL.has(u))) continue;
         const d = k0 + cost(l); if (d < D[u]) { D[u] = d; T[u] = v; push(d, u); }
       }
     }
@@ -254,7 +245,7 @@ class World {
   linksOver(a, b) { return (this.linkOf.get(a) || NONE).concat(this.linkOf.get(b) || NONE).filter(k => { const N = this.links[k].nodes, i = N.indexOf(a), j = N.indexOf(b); return i >= 0 && j >= 0 && Math.abs(i - j) === 1; }); }
   carTo(z) {                          // to a district, on a quiet day
     let t = this.carTables.get(z);
-    if (!t) { const g = []; this.linkZone.forEach((q, l) => { if (q === z) g.push(l); }); t = this.drive(g, l => l.len / l.speed + 4); this.carTables.set(z, t); }
+    if (!t) { if (!this.linksIn) { this.linksIn = new Map(); this.linkZone.forEach((q, l) => { const k = this.linksIn.get(q); k ? k.push(l) : this.linksIn.set(q, [l]); }); } const g = this.linksIn.get(z) || []; t = this.drive(g, l => l.len / l.speed + 4); this.carTables.set(z, t); }
     return t;
   }
 

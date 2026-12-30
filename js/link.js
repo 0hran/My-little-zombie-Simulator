@@ -7,7 +7,7 @@ class Mirror {                         // looks like the engine to the views, bu
   constructor(world, st) {
     Object.assign(this, st); this.w = world; const N = this.N, f = () => new Float32Array(N), u = () => new Uint8Array(N);
     this.x = f(); this.y = f(); this.px = f(); this.py = f(); this.ups = f(); this.head = f(); this.state = u(); this.mode = u(); this.aware = u(); this.fine = u(); this.loc = u().fill(Z.AWAY); this.bld = new Int32Array(N).fill(-1);
-    this.street = []; this.lane = new Array(world.links.length).fill(NONE); this.onRoad = []; this.wrecks = []; this.walls = []; this.army = null; this.noises = []; this.trams = []; this.bodies = []; this.history = []; this.events = [];
+    this.street = []; this.lane = new Array(world.links.length).fill(NONE); this.onRoad = []; this.wrecks = []; this.walls = []; this.army = null; this.noises = []; this.trams = []; this.bodies = []; this.lying = []; this.shots = []; this.posts = []; this.history = []; this.events = [];
     this.diaries = new Map(); this.cards = new Map(); this.zero = -1; this.t = 0; this.acc = 0; this.lastCoarse = 0; this.coarseDt = 60; this.focus = false; this.night = 0; this.got = 0; this.fresh = false; this.sel = { i: -1 };
     for (const s of this.stations) { s.last = -1e9; s.shut = false; s.wait = NONE; }
   }
@@ -27,9 +27,9 @@ class Mirror {                         // looks like the engine to the views, bu
       for (let j = 0; j < n; j++) { const l = L[2 * j], length = L[2 * j + 1]; this.onRoad.push(l); this.lane[l] = { length, at }; at += length; }
       if (this.ready) back.push(this.ready.buffer, this.seed.buffer); this.ready = R; this.seed = D; back.push(L.buffer);
     }
-    for (const k of ['noises', 'trams', 'out', 'food', 'bodies', 'walls', 'army', 'wrecks', 'sums', 'sel']) if (m[k]) this[k] = m[k];
+    for (const k of ['noises', 'trams', 'lying', 'shots', 'out', 'food', 'bodies', 'walls', 'army', 'wrecks', 'sums', 'sel']) if (m[k]) this[k] = m[k];
     if (m.stations) m.stations.forEach(([last, shut, length], k) => Object.assign(this.stations[k], { last, shut, wait: { length } }));
-    if (m.history) this.history.push(...m.history); if (m.events) this.events.push(...m.events);
+    if (m.history) this.history.push(...m.history); if (m.events) this.events.push(...m.events); if (m.posts) { this.posts.push(...m.posts); this.posts = this.posts.slice(-400); }
     if (m.diaries) { this.diaries = new Map(m.diaries); this.cards = new Map(m.cards); }
     if (m.loud) this.heard = m.loud;
     return back;
@@ -56,7 +56,7 @@ class Link {
     else { this.host = new ZHost(m => this.hear(m), true); this.host.on({ k: 'world', world: this.world }); }
   }
   send(m) { const move = this.back; this.back = []; if (move.length) m.back = move; if (this.worker) this.worker.postMessage(m, move); else this.host.on(m); }
-  start(opts) { this.run++; this.pending = false; this.wait.clear(); this.send({ k: 'new', run: this.run, opts, ...this.asks() }); }
+  start(opts, resume) { this.run++; this.pending = false; this.wait.clear(); this.send({ k: 'new', run: this.run, opts, resume, ...this.asks() }); }
   step(m) { this.pending = true; this.send({ k: 'step', ...m, ...this.asks() }); }
   call(f, ...a) { return new Promise(ok => { this.wait.set(++this.id, ok); this.send({ k: 'do', id: this.id, f, a, ...this.asks() }); }); }
   hear(m) {

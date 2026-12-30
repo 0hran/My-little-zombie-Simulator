@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Download the food shops of Nice from OpenStreetMap (Overpass API).
+"""Download the food shops of Nice and the towns around it from OpenStreetMap (Overpass API).
 
     python tools/fetch_shops.py <raw-dir>
 """
@@ -8,7 +8,7 @@ import time
 import urllib.parse
 import urllib.request
 
-BBOX = "43.6380,7.1700,43.7700,7.3350"  # south, west, north, east
+BBOX = "43.6380,7.1000,43.8900,7.3950"  # south, west, north, east
 KINDS = ("supermarket|convenience|bakery|greengrocer|butcher|cheese|deli|seafood|pastry|"
          "frozen_food|health_food|farm|confectionery|chocolate|pasta|food|wine|beverages")
 QUERY = f'[out:json][timeout:90];(nwr["shop"~"^({KINDS})$"]({BBOX});nwr["amenity"="marketplace"]({BBOX}););out center tags;'

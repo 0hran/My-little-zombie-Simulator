@@ -4,22 +4,41 @@
 (function (root) {
 const Z = root.ZSim, now = () => performance.now();
 
+/* The run is kept in the browser (IndexedDB), so that it goes on after the page was closed or updated. */
+const base = f => new Promise(ok => {
+  try {
+    const q = indexedDB.open('zombies-nice', 1); q.onupgradeneeded = () => q.result.createObjectStore('runs'); q.onerror = q.onblocked = () => ok(null);
+    q.onsuccess = () => { const db = q.result; try { const T = db.transaction('runs', 'readwrite'), r = f(T.objectStore('runs')); T.oncomplete = () => { db.close(); ok(r.result); }; T.onerror = T.onabort = () => { db.close(); ok(null); }; } catch (e) { console.warn('Run not kept: ' + e.message); db.close(); ok(null); } };
+  } catch (e) { ok(null); }
+}), KEEP = 1;
+
 class Host {
   constructor(post, local) { this.post = post; this.local = local; this.pool = new Map(); this.s = null; }
   on(m) {
     if (m.back) for (const b of m.back) { const l = this.pool.get(b.byteLength); l ? l.length < 6 && l.push(b) : this.pool.set(b.byteLength, [b]); }
     if (m.ids) { this.ids = m.ids; this.sel = m.sel; this.sound = m.sound; }
     if (m.k === 'world') this.w = m.world || new Z.World(JSON.parse(new TextDecoder().decode(m.data)));
-    else if (m.k === 'new') this.begin(m);
+    else if (m.k === 'new') { if (m.resume) this.resume(m); else this.begin(m); }
     else if (m.k === 'step') this.step(m);
     else if (m.k === 'do') { this.s.finish(); const value = this['do_' + m.f](...m.a); this.reply({ k: 'done', id: m.id, value }, true); }
   }
-  begin(m) {
+  sign() { return [KEEP, this.w.n, this.w.d.buildings.length, this.w.d.edges ? this.w.d.edges.length : 0].join(); }      // another map cannot go on with it
+  async resume(m) {                   // takes up the run left behind, if there is one
+    const q = await base(o => o.get('last')); if (q && q.sign === this.sign()) { try { return this.begin({ ...m, opts: q.run.o0 }, q.run); } catch (e) { console.error(e); } } this.begin(m);
+  }
+  keep() {                            // now and then, and when the page asks
+    const s = this.s; if (!s || s.zero < 0 || s.t === this.keptT) return; this.keptT = s.t; this.keptAt = now(); base(o => o.put({ sign: this.sign(), run: s.save() }, 'last'));
+  }
+  do_keep() { this.keep(); }
+  do_order(what, x, y) { return this.s.order(what, x, y); }
+  do_build(i, x, y) { return this.s.build(i, x, y); }
+  do_apply(o) { return this.s.apply(o); }
+  begin(m, old) {
     if (this.w.stage.x || this.w.stage.y !== 40) this.w.setStage(0, 40);
-    const s = this.s = new Z.Sim(this.w, m.opts), nB = this.w.d.buildings.length;
-    this.run = m.run; this.acc = 0; this.sent = 0; this.told = 0; this.evBase = -1; this.nh = this.ne = 0; this.lastT = -1; this.carsAt = -1e9; this.coarse = -1; this.noise = this.wreck = this.army = undefined;
-    this.live = new Float32Array(nB); this.ill = new Float32Array(nB);
-    this.post({ k: 'ready', run: this.run, st: { N: s.N, people: s.people, residents: s.residents, end: s.end, o: s.o, name: s.name, kind: s.kind.slice(), home: s.home.slice(), homeUnit: s.homeUnit.slice(), shelfMax: s.shelfMax.slice(), larders: s.larders, caps: s.caps, jamGap: s.jamGap,
+    const s = this.s = new Z.Sim(this.w, m.opts); const resumed = !!old && s.load(old),  nB = this.w.d.buildings.length;
+    this.run = m.run; this.acc = 0; this.sent = 0; this.told = 0; this.evBase = -1; this.nh = this.ne = this.np = 0; this.lastT = -1; this.carsAt = -1e9; this.coarse = -1; this.noise = this.wreck = this.army = this.lyV = undefined; this.keptT = resumed ? s.t : -1; this.keptAt = now();
+    this.lived = null; this.live = new Float32Array(nB); this.ill = new Float32Array(nB);
+    this.post({ k: 'ready', run: this.run, st: { resumed, N: s.N, people: s.people, residents: s.residents, end: s.end, o: s.o, name: s.name, kind: s.kind.slice(), home: s.home.slice(), homeUnit: s.homeUnit.slice(), shelfMax: s.shelfMax.slice(), larders: s.larders, caps: s.caps, jamGap: s.jamGap,
       stations: s.stations.map(q => ({ name: q.name, x: q.x, y: q.y, main: q.main })) } }, []);
     this.reply({ k: 'step' }, true);
   }
@@ -56,8 +75,10 @@ class Host {
       }
       this.acc = Math.max(0, Math.min(this.acc, s.coarseDt));      // too much for this computer: let time slip
     }
+    const still = hit || !m.play && !!m.jump && s.t >= m.jump;      // time stops here: the page needs everything, nothing more will come
     if (busy) this.post({ k: 'step', run: this.run, busy }, []);     // in the middle of a step: the page goes on with what it has
-    else this.reply({ k: 'step', hit, more: m.play && this.acc >= (s.focus ? 1 : s.coarseDt) }, false);
+    else if (now() - this.keptAt > 150000 && !s.job1) { this.reply({ k: 'step', hit, more: false }, still); this.keep(); }
+    else this.reply({ k: 'step', hit, more: m.play && this.acc >= (s.focus ? 1 : s.coarseDt) }, still);
   }
   /* ---- what the page gets ---- */
   take(A, n, round) {                 // an array to send away; the page sends them back to be used again
@@ -82,6 +103,7 @@ class Host {
     m.street = { n, I, P, U };
     const w = new Set([...this.ids, ...s.diaries.keys()]); if (s.zero >= 0) w.add(s.zero); w.delete(-1); this.watch = w;
     m.watch = [...w].map(i => [i, s.x[i], s.y[i], s.px[i], s.py[i], s.loc[i] === Z.STREET ? s.up(i) : 0, s.head[i], s.state[i], s.loc[i], s.bld[i], s.fine[i]]);
+    m.shots = s.shots.filter(q => s.t - q.t < 3).map(q => ({ ...q }));
     m.trams = s.trams.map(v => [v.l, v.s0, v.s1, v.t0, v.t1, v.riders.length, v.sick ? 1 : 0]);
     m.zero = s.zero; m.night = s.night;
     const last = s.noises[s.noises.length - 1]; if (last !== this.noise) { this.noise = last; m.noises = s.noises.slice(); }
@@ -100,16 +122,20 @@ class Host {
       for (const k of l) { if (s.state[k] !== Z.HUMAN) inf++; if (s.lightOn(k)) on++; }      // on: awake with the light on
       live[i] = Math.min(1, on / Math.max(4, (B[i].u || 8) * 1.1)); if (l.length) ill[i] = inf / l.length;
     }
+    const bare = this.take(Uint8Array, B.length), all = s.o.density >= 100;      // 2: someone alive inside, 1: nobody, dead or alive; with fewer people simulated, homes without any of them are left out
+    if (!this.lived) { this.lived = new Uint8Array(B.length); for (const b of s.gHome) this.lived[b] = 1; } for (let i = 0; i < B.length; i++) bare[i] = s.hIn[i] ? 2 : s.zIn[i] === 0 && (all || !B[i].u || this.lived[i]) ? 1 : 0;
     const shelf = this.take(Float32Array, B.length); for (let i = 0; i < B.length; i++) shelf[i] = s.dry[i] + s.fresh[i];
-    const w = m.whole = { x: this.copy(s.x), y: this.copy(s.y), state: this.copy(s.state), loc: this.copy(s.loc), bld: this.copy(s.bld), bar: this.copy(s.bar), live: this.copy(live), ill: this.copy(ill), shelf };
-    m.sums = { tally: s.tally(), facts: s.facts(), deciding: s.deciding(), byHeight: s.byHeight(), traffic: s.traffic() };
+    const w = m.whole = { x: this.copy(s.x), y: this.copy(s.y), state: this.copy(s.state), loc: this.copy(s.loc), bld: this.copy(s.bld), bar: this.copy(s.bar), live: this.copy(live), ill: this.copy(ill), bare, shelf };
+    m.sums = { tally: s.tally(), facts: s.facts(), deciding: s.deciding(), byHeight: s.byHeight(), traffic: s.traffic(), measures: s.measures() };
+    if (s.lyV !== this.lyV) { this.lyV = s.lyV; const l = []; for (const q of s.lying.values()) l.push(...q); m.lying = l; }
     m.out = s.out; m.food = s.food; m.bodies = s.bodies.slice();
-    m.walls = s.walls.map(b => ({ x: b.x, y: b.y, ax: b.ax, ay: b.ay, bx: b.bx, by: b.by, h: b.h, s: b.s, z: b.z, d: b.d, hit: b.hit, done: b.done }));
+    m.walls = s.walls.map(b => ({ x: b.x, y: b.y, ax: b.ax, ay: b.ay, bx: b.bx, by: b.by, h: b.h, s: b.s, z: b.z, d: b.d, hit: b.hit, done: b.done, army: b.army ? 1 : 0 }));
     if (s.army !== this.army) { this.army = s.army; m.army = s.army; }
     const last = s.wrecks[s.wrecks.length - 1]; if (last !== this.wreck || s.wrecks.length !== this.nw) { this.wreck = last; this.nw = s.wrecks.length; m.wrecks = s.wrecks.slice(); }
     m.stations = s.stations.map(q => [q.last, q.shut, q.wait.length]);
     if (s.history.length > this.nh) { m.history = s.history.slice(this.nh); this.nh = s.history.length; }
     if (s.events.length > this.ne) { m.events = s.events.slice(this.ne); this.ne = s.events.length; }
+    if (s.postN > this.np) { m.posts = s.posts.slice(-Math.min(s.posts.length, s.postN - this.np)); this.np = s.postN; }
     m.diaries = [...s.diaries].map(([i, l]) => [i, l.slice()]); m.cards = [...this.watch].map(i => [i, this.card(i)]);
     if (this.sel >= 0) { const f = s.flats[this.sel]; m.sel = { i: this.sel, food: f.length ? f.reduce((a, g) => a + s.pantry[g], 0) : -1 }; }
     if (this.sound) m.loud = this.copy(s.soundscape());
@@ -124,7 +150,7 @@ class Host {
     const sim = this.s;
     if (sim.state[i] === Z.ZOMBIE) return (sim.t - sim.born[i] < sim.o.runDays * Z.DAY ? 'Can run' : 'Slow') + (sim.isBlind(i) ? ', blind' : ', can see');
     if (sim.asleep[i]) return 'Asleep';
-    if (sim.kind[i] === 4) return sim.loc[i] === Z.AWAY ? (sim.teams ? 'In an army truck' : 'Not called yet') : sim.posted(i) ? 'Building or holding a barricade' : 'On the way to a barricade';
+    if (sim.kind[i] === 4) return sim.loc[i] === Z.AWAY ? (sim.teams ? 'In an army truck' : 'Not called yet') : sim.posted(i) ? (sim.post[i].ring ? 'Holding a road out of the city' : 'Building or holding a barricade') : 'On the way to a barricade';
     if (sim.kind[i] === 3) return sim.loc[i] === Z.AWAY ? 'Not called yet' : sim.defend && sim.post[i] ? (sim.posted(i) ? 'Holding a barricade' : 'On the way to a barricade') : 'Hunting zombies';
     if (sim.mode[i] === Z.MAN && sim.loc[i] === Z.STREET) return 'Militia: holding a barricade';
     if (sim.choice[i] === Z.GUARD) return sim.loc[i] === Z.STREET ? 'Militia: on the way' : 'Militia: resting';

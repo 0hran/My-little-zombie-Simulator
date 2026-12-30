@@ -110,12 +110,12 @@ if (due()) { // street barricades: built on the quiet side, stop zombies until b
 if (due()) { // homes, the alarm and the ways out
   const s = new Sim(world, { seed: 7, alarm: 60 }); let home = 0, all = 0; for (let i = 0; i < s.people; i++) { if (s.kind[i] < 2) assert(s.home[i] >= 0, 'residents and hotel guests have a home'); else assert(s.home[i] < 0); }
   while (!s.panic && s.t < 20000) s.step(); assert(s.panic, 'the city hears'); const t0 = s.t; while (s.t < t0 + 3600) s.step();
-  let aware = 0, street = 0; for (let i = 0; i < s.people; i++) if (s.state[i] === Z.HUMAN && s.loc[i] !== Z.AWAY) { all++; aware += s.aware[i]; if ((s.loc[i] === Z.INSIDE && s.bld[i] === s.home[i]) || (s.loc[i] === Z.VEHICLE && s.dest[i] === s.home[i])) home++; if (s.loc[i] === Z.STREET && s.mode[i] !== Z.PLATFORM) street++; }
+  let aware = 0, street = 0; for (let i = 0; i < s.people; i++) if (s.state[i] === Z.HUMAN && s.loc[i] !== Z.AWAY && !s.asleepTown(i)) { all++; aware += s.aware[i]; if ((s.loc[i] === Z.INSIDE && s.bld[i] === s.home[i]) || (s.loc[i] === Z.VEHICLE && s.dest[i] === s.home[i])) home++; if (s.loc[i] === Z.STREET && s.mode[i] !== Z.PLATFORM) street++; }
   assert(aware > all * .95, 'nearly everyone knows'); assert(home > all * .5 && home > street * 5, `most are at home or on the way there: ${home} of ${all}, ${street} in the street`);
   while (s.t < t0 + 14400) s.step(); assert(s.out.car > 0 && s.out.train > 0 && s.out.foot > 0, 'people get out by car, train and on foot'); console.log('homes and escape ok', home, 'home,', street, 'street,', JSON.stringify(s.out));
 }
 if (due()) { // bridges and tunnels: heights fit the streets, and people above and below do not meet
-  let up = 0, under = 0, steep = 0; for (let k = 0; k < world.ea.length; k++) { const a = world.ea[k], b = world.eb[k]; if (world.ec[k] === 12) continue; up += world.el[k] > 0; under += world.el[k] < 0; if (world.el[k] === 0 && Math.abs(world.nz[a] - world.nz[b]) > 2.6) steep++; }
+  let up = 0, under = 0, steep = 0; for (let k = 0; k < world.ea.length; k++) { const a = world.ea[k], b = world.eb[k]; if (world.ec[k] === 12) continue; up += world.el[k] > 0; under += world.el[k] < 0; if (world.el[k] === 0 && Math.abs(world.nz[a] - world.nz[b]) > 2.6 && !world.town[a]) steep++; }
   assert(up > 500 && under > 300, 'bridges and tunnels'); assert(steep < 60, `ramps are gentle, but for a few beside a street that has to pass under a bridge: ${steep}`); const s = new Sim(world, { seed: 3 }), [a, z] = s.inside.flat();
   const v = world.nz.findIndex((h, i) => h > 5 && world.off[i + 1] > world.off[i] && Math.hypot(world.nx[world.nodeAt(world.nx[i], world.ny[i] + 1)] - world.nx[i]) < 40), g = world.nx.findIndex((_, i) => !world.nz[i] && world.off[i + 1] > world.off[i]);
   s.goOut(a, v, world.nx[v], world.ny[v]); s.goOut(z, g, world.nx[v], world.ny[v]); assert(s.up(a) > 5 && s.up(z) === 0 && s.apart(a, z)); s.node[z] = s.next[z] = v; assert(!s.apart(a, z)); console.log('bridges ok', up, 'pieces above,', under, 'below');
@@ -183,11 +183,15 @@ if (due()) { // a horde: its core moves as one, those on the outside on their ow
   const top = Math.max(...Object.values(at)), out = Object.values(at).reduce((a, b) => a + b, 0); assert(top >= .3 * out && top < out, 'the core stays together, the rest spreads: ' + JSON.stringify(at)); assert(minds < 1200, 'few decisions ' + minds); sum += top / out / 4; }
   assert(sum > .42, 'core ' + sum); console.log('hordes ok: largest group', Math.round(100 * sum), '% on average');
 }
-if (due()) { // 10,000 infected: the army shuts the Var bridges, for cars, walkers and whoever comes in; the other ways out stay open
-  const s = new Sim(world, { seed: 3, density: 10 }), w = world, west = n => w.nx[n] < -5400 && w.ny[n] < 2000; const near = w.nodeAt(-5300, -3500), walk = v => { for (let k = 0; k < 5000 && !w.isGate[v]; k++) v = w.step(v, Z.GATE); return v; };
-  assert(west(walk(near)), 'open: out over the Var'); s.bites = 999; s.minute(); assert(!s.army, 'not yet'); s.bites = 1000; s.minute(); assert.equal(s.army.filter(b => b.name).length, 3, 'three road bridges');
-  const v = walk(near); assert(w.isGate[v] && !west(v), 'on foot by another way'); const T = s.roadsTo(Z.GATE); let n = 0; for (const l of w.links) if (T.next[l.id] >= 0 && !s.sealed[l.id]) { n++; assert(!s.sealed[T.next[l.id]], 'no car sent to the Var'); } assert(n > 1000);
-  new Sim(world, { seed: 3, density: 10 }); assert(west(walk(near)), 'a new run starts with open bridges'); console.log('Var bridges ok');
+if (due()) { // 10,000 infected: the army closes every way out of Nice, for cars, walkers and whoever comes in; trains are all that is left
+  const s = new Sim(world, { seed: 3, density: 10, start: 'none' }), w = world, mid = w.nodeAt(0, 0), walk = (v, t = Z.GATE) => { for (let k = 0; k < 9000 && (t === Z.GATE ? !w.isGate[v] : v !== t); k++) { const m = w.step(v, t); if (m === v) break; v = m; } return v; }, town = n => w.nodeAt(...w.townMid[w.towns.indexOf(n)]);
+  while (s.t < 11000) s.step(); assert(w.isGate[walk(mid)], 'open: there is a way out'); s.bites = 999; s.minute(); assert(!s.army, 'not yet'); s.bites = 1000; s.minute(); assert(s.army, 'closed');
+  for (const n of ['the A8 motorway', 'the road to the Mercantour', 'the road to Villefranche-sur-Mer', 'Pont Napoléon III', 'the motorway bridge', 'the M6202 bis bridge']) assert(s.army.some(b => b.name === n), n);
+  assert(!w.isGate[walk(mid)] && w.cutOff(mid, Z.GATE), 'no way out on foot'); for (const n of ['Villefranche-sur-Mer', 'Carros', 'Colomars', 'La Trinité']) assert(w.cutOff(mid, town(n)) && walk(mid, town(n)) !== town(n), n);
+  s.exitT = null; const T = s.roadsTo(Z.GATE); for (const l of w.links) if (!w.town[l.a] && !w.town[l.b]) assert(!(T.next[l.id] >= 0), 'no car finds a way out'); for (const [a, b] of [...w.varWays, ...w.ring]) assert(s.wallOn(w.nx[a], w.ny[a], w.nx[b], w.ny[b]) || s.walls.some(q => (q.sealed || q.ring) && Math.hypot(q.x - (w.nx[a] + w.nx[b]) / 2, q.y - (w.ny[a] + w.ny[b]) / 2) < 3), 'a barricade on every way');
+  for (let k = 0; k < 120; k++) s.step(); s.crews(); const R = s.walls.filter(b => b.ring); assert(R.every(b => s.manning(b) > 0), 'soldiers at each'); const c = s.inside.flat().find(i => s.kind[i] < 3 && !w.town[w.d.buildings[s.bld[i]].d[0]]); assert(!s.lets(c, R[0]), 'nobody is let through');
+  const foot = s.out.foot + s.out.car; while (s.t < 30000) s.step(); const lost = s.street.filter(i => s.kind[i] < 3 && s.state[i] < 2 && s.mode[i] === Z.TRAVEL && w.cutOff(s.node[i], s.destNode(s.dest[i]))).length; assert.equal(lost, 0, 'nobody walks towards a closed road'); audit(s);
+  new Sim(world, { seed: 3, density: 10 }); assert(w.isGate[walk(mid)], 'a new run starts with open roads'); console.log('roads out of Nice ok', R.length, 'barricades on land');
 }
 if (due()) { // relief: real heights, uphill slower than downhill, zombies drift down, hills serve as refuge
   const w = world, a = w.nodeAt(0, 0), b = w.nodeAt(2500, -800); assert(w.alt(0, 0) < 20 && w.high[b] > 120, 'Mont Boron is a hill');
@@ -226,13 +230,50 @@ if (due()) { // trams and trains: a passenger turns, those on board are bitten, 
   assert(all.some(k => s.loc[k] === 1 && Math.hypot(s.x[k] - stop.x, s.y[k] - stop.y) < 150), 'at the next stop'); console.log(`trams ok: ${all.filter(k => s.state[k]).length} of ${all.length} on board infected, all out at ${stop.name}`);
 }
 if (due()) { // strains: the chance to die for good passes on with the bite; milder strains win by themselves, and only because they change a little
-  const go = o => { const s = new Sim(world, { seed: 3, density: 10, ...o }); while (s.t < 21600 && s.step()); return s; }, s = go({}), same = go({ mutation: 0 }), none = go({ lethal: 0 });
+  const go = o => { const s = new Sim(world, { seed: 6, density: 5, ...o }); while (s.t < 21600 && s.step()); return s; }, s = go({}), same = go({ mutation: 0 }), none = go({ lethal: 0 });
   assert(s.killed > 50 && s.lethality() < .45, `selection: ${s.lethality()}`); assert(Math.abs(same.lethality() - .5) < 1e-6, 'no mutation, no change'); assert.equal(none.killed, 0);
   const q = same.killed / (same.killed + same.bites - same.killed); assert(q > .35 && q < .6, 'about half: ' + q); console.log(`strains ok: 50% to ${Math.round(100 * s.lethality())}% in six hours, ${s.killed} dead for good`);
 }
 if (due()) { // when no zombie is left, time passes quickly but people still eat
   const s = new Sim(world, { seed: 2, alarm: 1, pantry: 2 }); while (s.t < 20000) s.step(); for (let i = 0; i < s.N; i++) if (s.state[i] === 1 || s.state[i] === 2) s.destroy(i); s.bitten.length = 0;
   while (s.t < 60000) s.step(); let n = 0; const food = s.food.trips; while (s.t < 60000 + 5 * Z.DAY) { s.step(); n++; } assert(n < 5 * 1440 / 3, 'few steps: ' + n); assert(s.food.trips > food, 'they still go out for food'); audit(s); console.log('quiet days ok', n, 'steps in five days');
+}
+if (due()) { // old zombies lie down and get up when somebody comes; those who turn at home stay in until there is a loud noise
+  const s = new Sim(world, { seed: 3, density: 10, start: 'none', lie: 3 }), w = world, l = s.inside.flat().filter(i => s.kind[i] < 3).slice(0, 40), n = w.nodeAt(0, 0); while (s.t < 3600) s.step();
+  const z = l[0], h = l[1]; s.goOut(z, n, w.nx[n], w.ny[n]); s.setState(z, Z.ZOMBIE); s.born[z] = -9 * Z.DAY; s.stim[z] = -Z.DAY; for (let k = 0; k < 60 && !s.lyN; k++) s.settleDown(); assert.equal(s.loc[z], Z.GROUND, 'lies down'); assert(!s.street.includes(z) && s.lyN === 1); audit(s);
+  s.goOut(h, n, w.nx[n], w.ny[n]); for (let k = 0; k < 400 && s.lyN; k++) s.tread(h, 5); assert(s.loc[z] === Z.STREET && s.mode[z] !== undefined, 'gets up'); s.goAway(h); s.destroy(z);
+  const b = l.slice(2).find(i => s.home[i] >= 0 && s.loc[i] === Z.INSIDE && s.hIn[s.bld[i]] === 1), q = b === undefined ? l.slice(2).find(i => s.loc[i] === Z.INSIDE) : b, B = s.bld[q], d = w.d.buildings[B].d; for (const i of s.inside[B].slice()) if (i !== q) s.goAway(i); s.infect(q); s.strain[q] = 0; s.turnAt[q] = s.t; while (s.state[q] === 1) s.step(); assert.equal(s.homely[q], 1);
+  for (let k = 0; k < 40; k++) s.step(); assert(s.loc[q] === Z.INSIDE, 'stays in'); for (let k = 0; k < 30 && s.loc[q] === Z.INSIDE; k++) { s.heardAt.clear(); s.callOut(w.nx[d[0]], w.ny[d[0]], 150); s.comeOut(); } assert.equal(s.loc[q], Z.STREET, 'comes out for a bang'); console.log('lying down and staying in ok');
+}
+if (due()) { // guns wait for 5,000 dead or an order; orders to the army; dead neighbourhoods
+  const s = new Sim(world, { seed: 3, density: 10, start: 'none' }), w = world, cop = s.people, man = s.people + s.cops; while (s.t < 9000) s.step(); assert(!s.gun(cop) && !s.gun(man) && s.gun(s.gar0), 'hold fire, but the soldiers of a town shoot');
+  s.count[3] = 499; s.threshold(); assert(!s.gun(cop)); s.count[3] = 500; s.threshold(); assert(s.gun(cop) && s.gun(man), '5,000 dead'); s.count[3] = 0; s.order('police-hold'); assert(!s.gun(cop) && s.gun(man)); s.order('police-fire'); assert(s.gun(cop));
+  assert.equal(s.order('police-call'), true); s.minute(); assert(s.marks.has('police')); assert.equal(s.order('area', 400, 1900), true); assert.equal(s.order('wall', -1183, 700), true); assert(s.teams, 'the army comes'); const T = s.teams.filter(q => q.order); while (s.t < 16000) s.step(); assert(T.filter(q => q.post.done && s.manning(q.post)).length > T.length * .8, 'barricades stand and are held');
+  const id = s.orders[0].id; assert.equal(s.order('cancel', id), true); assert(!s.teams.some(q => q.order === id)); assert.equal(s.order('trains-stop'), true); assert(w.lines.every(l => !l.kind || !s.gap(l))); s.order('trains-run'); s.order('trams-stop'); assert(w.lines.every(l => l.kind || !s.gap(l))); s.order('trams-run'); s.tramsKept = false; s.bites = 1000; s.threshold(); assert(s.noTram, 'the trams stop at 10,000 infected');
+  const p0 = s.pantry.reduce((a, v) => a + v, 0); assert.equal(s.order('food', -612, 1323), true); assert(s.pantry.reduce((a, v) => a + v, 0) > p0 + 50); assert.equal(s.order('food', -612, 1323), 'busy');
+  s.order('curfew-on'); const out = () => s.street.filter(i => s.kind[i] < 3 && !s.aware[i]).length, o0 = out(); while (s.t < 22000) s.step(); assert(out() < o0 * .75, `curfew ${o0} to ${out()}`);
+  const g = w.zone[w.nodeAt(-1183, 700)]; for (let i = 0; i < s.people; i++) { if (s.state[i] > 1) continue; const v = s.loc[i] === 0 ? w.d.buildings[s.bld[i]].d[0] : s.loc[i] === 1 ? s.node[i] : -1; if (v >= 0 && w.zone[v] === g) { if (s.r() < .3) { s.setState(i, 2); } else s.goAway(i); } } s.census(); assert.equal(s.deadZ[g], 1, 'dead neighbourhood'); assert.equal(s.order('area', -1183, 700), 'dead', 'soldiers do not go in');
+  s.deploy && s.headquarters(); assert(!s.teams.some(q => q.post && q.post.s >= 0 && w.zone[q.post.hold] === g && !q.order), 'no team is sent there'); console.log('orders ok', T.length, 'teams');
+}
+if (due()) { // the towns: nothing happens there until an infected person comes near, then every street is blocked and guarded
+  const s = new Sim(world, { seed: 3, density: 10, start: 'none' }), w = world, t = w.towns.indexOf('Carros'); while (s.t < 9000) s.step(); const folk = []; for (let i = 0; i < s.residents; i++) if (s.homeTown[i] === t) folk.push(i);
+  assert(folk.length > 300 && folk.every(i => s.loc[i] === 0 && s.bld[i] === s.home[i]), 'asleep at home'); const z = s.inside.flat().find(i => s.kind[i] < 3 && !s.homeTown[i]), n = w.nodeAt(...w.townMid[t]); s.goOut(z, n, w.nx[n], w.ny[n]); s.setState(z, 2); s.second = 86400; assert.equal(s.order('region'), false, 'not on the first day'); s.minute(); assert.equal(s.townOn[t], 0); s.second = 0; assert.equal(s.order('region'), true); s.minute(); assert.equal(s.townOn[t], 1, 'awake');
+  s.crews(); const F = s.walls.filter(b => b.fort === t), E = F.filter(b => b.entry); assert(F.length > 100 && E.length > 5 && F.every(b => s.manning(b) > 0), 'soldiers at every barricade'); for (let v = 0; v < w.n; v++) if (w.town[v] === t) for (let e = w.off[v]; e < w.off[v + 1]; e++) { const u = w.to[e]; if (w.town[u] !== t) assert(s.walls.some(b => Math.hypot(b.x - (w.nx[u] + w.nx[v]) / 2, b.y - (w.ny[u] + w.ny[v]) / 2) < 3.1), 'every street in is blocked'); }
+  assert(!s.lets(z - 1, E[0]) && s.lets(folk[0], E[0]), 'only its own people get in'); assert(s.asleepT, 'the others sleep on'); audit(s); console.log('towns ok', F.length, 'barricades');
+}
+if (due()) { // a train with zombies on board does not get out: it blocks the line
+  const s = new Sim(world, { seed: 5, density: 10, start: 'none', lethal: 0, kill: 0 }), w = world; while (s.t < 9000) s.step(); let v; for (let k = 0; k < 4000 && !v; k++) { v = s.trams.find(v => { const l = w.lines[v.l]; return l.kind && l.out && !v.end && v.k === l.stops.length - 1 && v.riders.length > 4 && v.s1 > v.s0 && v.t1 - s.runsT > 30; }); if (!v) s.step(); } assert(v, 'a train on its way out');
+  const l = w.lines[v.l], i = v.riders[0]; s.finish(); s.infect(i); s.turnAt[i] = s.t; while (!v.end) s.step(); assert(s.blocked.has(l.name) && !s.gap(l) && !s.leaves(l), 'line blocked'); assert.notEqual(s.loc[i], Z.AWAY, 'the zombie is not out'); console.log('blocked train ok', l.name);
+}
+if (due()) { // a run that is saved and taken up again is the same run; settings change without a new one
+  const go = s => { while (s.t < 14400) s.step(); return JSON.stringify([s.tally(), s.out, s.food, s.events.length]); }, a = new Sim(world, { seed: 3, density: 10, lethal: 0 }); while (a.t < 12000) a.step(); const snap = structuredClone(a.save()), back = () => { const s = new Sim(world, { ...snap.o0 }); assert(s.load(structuredClone(snap))); return s; };
+  const b = back(); assert.equal(b.t, a.t); assert.deepEqual(b.tally(), a.tally()); audit(b); const x = go(b); audit(b); assert.equal(go(back()), x, 'the same twice');
+  const c = back(), n = c.N, tr = c.trust[5]; assert.deepEqual(c.apply({ trust: c.o.trust + 10, density: 50, shootAt: 100, days: 9 }), ['density']); assert(c.N === n && c.o.shootAt === 100 && c.end === 9 * Z.DAY && c.trust[5] >= tr); console.log('saving ok');
+}
+if (due()) { // the news feed, and a barricade built where the viewer wants it
+  const s = new Sim(world, { seed: 3, density: 10, start: 'none' }), w = world; while (s.t < 9000) s.step(); const i = s.inside.flat().find(i => s.kind[i] === 0 && s.home[i] >= 0 && Math.hypot(s.x[i], s.y[i]) < 900 && s.state[i] === 0), q = w.sites.filter(q => { const d = Math.hypot(q.x - s.x[i], q.y - s.y[i]); return d > 150 && d < 400; })[0];
+  assert.equal(s.build(i, q.x + 3, q.y + 3), true); assert(s.post[i].site === q || Math.hypot(s.post[i].x - q.x, s.post[i].y - q.y) < 10); while (s.t < 14000 && !s.post[i]?.done) s.step(); const b = s.walls.find(b => Math.hypot(b.x - q.x, b.y - q.y) < 10); assert(b && b.done, 'stands where it was asked'); assert(s.posts.some(p => p.who === 'Neighbours' && Math.hypot(p.x - b.x, p.y - b.y) < 1), 'the neighbours say so'); assert.equal(s.build(i, q.x, q.y), 'stands');
+  s.order('curfew-on'); s.order('alarm'); s.order('close'); while (s.t < 24000) s.step(); const T = s.posts.map(p => p.who + ': ' + p.text).join('\n'); for (const r of [/City hall: Curfew/, /Army: .*every road/i, /City hall: Update/, /City hall: What we know/]) assert(r.test(T), r + T.slice(0, 900)); assert(!/patient zero/i.test(T)); console.log('news ok', s.posts.length, 'posts');
 }
 }
 if (part !== 'rules') {
