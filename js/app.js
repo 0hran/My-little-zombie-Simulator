@@ -6,7 +6,7 @@ const day = t => Math.floor((t + 21600) / 86400) + 1, stamp = t => `Day ${day(t)
 const clock = t => { const m = Math.floor(t / 60 + 360) % 1440; return String(m / 60 | 0).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
 const num = n => n.toLocaleString('en');
 const COLORS = { safe: 'var(--alive)', bitten: 'var(--bitten)', zombies: 'var(--zombie)' };
-let world, link, sim, d3, map, homes, staged = 0, chased = 0, tick = 0, selected = -1, who = -1, playing = true, speed = 60, last = 0, asked = 0, jump = 0, opts = {}, view = 'both', dirty = 0, fast = false;
+let world, link, sim, d3, map, homes, staged = 0, chased = 0, tick = 0, selected = -1, who = -1, playing = true, speed = 1, last = 0, asked = 0, jump = 0, opts = {}, view = 'both', dirty = 0, fast = false;
 
 function shares() { if (d3) d3.updateBuildings(sim.live, sim.ill, selected, sim.bare); }
 const refresh = () => { shares(); panel(); cast(); stats(); };
@@ -428,7 +428,7 @@ for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { held
 /* ---- the 3D picture: detailed, or light for computers that struggle ---- */
 const mem = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };      // not every page may remember
 const little = (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4 || mem.get('zombies-weak') === '1';
-let taste = mem.get('zombies-3d') || 'auto', weak = little || mem.get('zombies-up') === '1', slow = 0, seen3 = 0, lost = 0;      // 'zombies-up' still there: last time the page ended in a crash
+let taste = mem.get('zombies-3d') || 'light', weak = little || mem.get('zombies-up') === '1', slow = 0, seen3 = 0, lost = 0;      // 'zombies-up' still there: last time the page ended in a crash
 const lean = () => taste === 'light' || (taste === 'auto' && weak);
 function solid(c) {
   d3 = null; try { if (lost < 3) d3 = new View3D(c, world, lean()); } catch (e) { console.error(e); } slow = 0; seen3 = 0; waiting(); if (!d3) return;

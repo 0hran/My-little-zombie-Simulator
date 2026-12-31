@@ -6,9 +6,9 @@ A 2D map shows the city; a 3D street view shows one square kilometre of it. Clic
 
 "Find a place" searches landmarks, areas, streets, addresses, shops, stations, hospitals and people by name.
 
-In 3D, people look like people: ordinary clothes for civilians, the real French uniforms for police, soldiers and firefighters, and the undead are the same people covered in blood. A bite shows as blood on one arm. On the 2D map, dots keep colours: civilians white, bitten pink, zombies purple, police blue, soldiers green, firefighters red.
+The 3D view starts light: simple figures and vehicles in the colours of the map, without shadows. "3D pictures" in "Set up" changes to the detailed view, or to automatic: detailed until the computer struggles. A run starts in real time; the buttons below the map make it faster.
 
-On a computer that struggles, the 3D view changes by itself to simple figures in the colours of the map, without shadows. "3D pictures" in "Set up" chooses one or the other.
+In the detailed view, people look like people: ordinary clothes for civilians, the real French uniforms for police, soldiers and firefighters, and the undead are the same people covered in blood. A bite shows as blood on one arm. On the 2D map, dots keep colours: civilians white, bitten pink, zombies purple, police blue, soldiers green, firefighters red.
 
 One person in ten is simulated by default; "Set up" goes up to everyone.
 
