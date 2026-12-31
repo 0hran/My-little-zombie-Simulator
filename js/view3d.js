@@ -19,7 +19,21 @@ class View3D {
     this.scene.add(s, s.target);
     this.uni = { uInfo: { value: null }, uN: { value: 1 }, uNight: { value: 0 } }; this.fig = new THREE.MeshLambertMaterial({ color: 0xffffff, emissive: 0xffffff, emissiveIntensity: 0 });
     this.crowd(); this.flashes(); this.stage();
-    this.frame = 0; this.ray = new THREE.Raycaster();
+    this.frame = 0; this.ray = new THREE.Raycaster(); this.keys();
+  }
+  keys() {                             // the arrow keys walk the camera: up and down go forward and back where it looks, left and right step sideways
+    const held = new Set(), K = { ArrowUp: [0, 1], ArrowDown: [0, -1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] }, f = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0); let last = 0, moving = false;
+    const busy = e => { const t = e.target; return e.altKey || e.ctrlKey || e.metaKey || (t && (t.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(t.tagName))) || document.querySelector('dialog[open]') || !this.canvas.clientWidth; };
+    const tick = now => {
+      if (!held.size) { last = 0; if (moving) { moving = false; this.ctl.dispatchEvent({ type: 'end' }); } return; } requestAnimationFrame(tick);
+      const dt = last ? Math.min(.1, (now - last) / 1000) : 1 / 60; last = now; let a = 0, b = 0; for (const k of held) { a += K[k][0]; b += K[k][1]; } if (!a && !b) return;
+      if (!moving) { moving = true; this.focusAt = null; this.ctl.dispatchEvent({ type: 'start' }); }
+      const c = this.cam.position, g = this.ctl.target; f.subVectors(g, c); f.y = 0; if (f.lengthSq() < 1e-6) f.set(0, 0, -1); f.normalize(); s.crossVectors(f, up).normalize();
+      const v = Math.max(15, c.distanceTo(g) * .9) * dt, d = f.multiplyScalar(b * v).addScaledVector(s, a * v); c.add(d); g.add(d); this.ctl.update();
+    };
+    addEventListener('keydown', e => { if (!K[e.key] || busy(e)) return; e.preventDefault(); const was = held.size; held.add(e.key); if (!was) requestAnimationFrame(tick); });
+    addEventListener('keyup', e => { held.delete(e.key); });
+    addEventListener('blur', () => held.clear());
   }
   stage() {                            // build the place the world's stage now covers
     if (this.set) { this.scene.remove(this.set); this.set.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material && o.material !== this.fig) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); this.infoTex.dispose(); }

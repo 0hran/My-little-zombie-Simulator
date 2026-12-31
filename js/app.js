@@ -432,6 +432,7 @@ let taste = mem.get('zombies-3d') || 'light', weak = little || mem.get('zombies-
 const lean = () => taste === 'light' || (taste === 'auto' && weak);
 function solid(c) {
   d3 = null; try { if (lost < 3) d3 = new View3D(c, world, lean()); } catch (e) { console.error(e); } slow = 0; seen3 = 0; waiting(); if (!d3) return;
+  d3.ctl.addEventListener('start', () => { if (cam >= 0) own = true; else setFollow(false); });      // the arrow keys, like the mouse, take the camera over
   let p = null; d3.living = map.living; c.addEventListener('webglcontextlost', () => { if (!d3 || d3.canvas !== c) return; lost++; weak = true; mem.set('zombies-weak', '1'); if (taste === 'full') taste = 'auto'; setTimeout(again3, 500, 'The graphics card gave up: the 3D view goes on with simple figures.'); });
   c.addEventListener('pointerdown', e => { held = true; p = [e.clientX, e.clientY]; if (cam >= 0) own = true; else setFollow(false); });
   c.addEventListener('wheel', () => { if (cam >= 0) own = true; else setFollow(false); }, { passive: true });
